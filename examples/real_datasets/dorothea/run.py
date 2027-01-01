@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import argparse
 import os
-import sys
 
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-from shared import plot_experiment_results, run_classification_experiment
+from qos.experiments.real_datasets.shared import (
+    plot_experiment_results,
+    run_classification_experiment,
+)
 
 DOROTHEA_MIN_DFS = list(np.unique(np.logspace(np.log10(1), np.log10(500), 40).astype(int)))
 
@@ -96,7 +96,7 @@ def run_svm():
 
 
 def run_pca():
-    from shared import plot_pca_results, run_pca_experiment
+    from qos.experiments.real_datasets.shared import plot_pca_results, run_pca_experiment
     X, y = load_dorothea_data()
     results = run_pca_experiment(
         X, y,
@@ -104,7 +104,6 @@ def run_pca():
         filter_fn=filter_fn,
         dataset_name="Dorothea",
         output_prefix="dorothea",
-        n_components=2,
     )
     plot_pca_results(
         results,

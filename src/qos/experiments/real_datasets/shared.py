@@ -11,7 +11,7 @@ import numpy as np
 import scipy.sparse as sp
 from sklearn.decomposition import TruncatedSVD
 from sklearn.linear_model import RidgeClassifier
-from sklearn.model_selection import cross_val_score
+from sklearn.model_selection import cross_validate
 from tqdm import tqdm
 
 from qos.experiments.plotting import (
@@ -28,45 +28,48 @@ from qos.experiments.plotting import (
 
 def compute_space_metrics(
     X_sparse,
+    task: str = "ls-svm",
 ) -> dict[str, int]:
-    """
-    Compute machine size for all four algorithms.
-    Implements Zhao et al. (2025) Appendix A, Equations A1–A3 verbatim.
+    """Machine size of the four algorithms, as counted by Zhao et al.
+
+    Follows Appendix A of arXiv:2604.07639. Classical sizes count stored
+    numbers, the quantum size counts logical qubits.
 
     Parameters
     ----------
     X_sparse : scipy.sparse matrix, shape (N, D)
+    task : "ls-svm" (classification) or "pca"
 
     Returns
     -------
     dict:
-        'space_sparse'    : int  — S_{c,sparse} = N_nnz          (Eq. A1)
-        'space_qram'      : int  — S_QRAM = N_nnz                (Eq. A1)
-        'space_streaming' : int  — S_{c,streaming} = D           (Eq. A2)
-        'space_quantum'   : int  — S^{LS-SVM}_{QOS}              (Eq. A3)
-        '_N', '_D', '_N_nnz', '_s' : raw values for debugging
+        'space_sparse', 'space_qram' : number of nonzeros         (Eq. A3)
+        'space_streaming' : D                                     (Eq. A4)
+        'space_quantum'   : 2 ceil(log2(N + 2D)) + ceil(log2(s + 1)) + 4
+                            for "ls-svm"                          (Eq. A9)
+                            2 ceil(log2(N + D)) + ceil(log2(s)) + 4
+                            for "pca"                             (Eq. A10)
+        '_N', '_D', '_N_nnz', '_s' : the inputs to these formulas; s is the
+                            largest number of nonzeros in a row or column
     """
+    if task not in ("ls-svm", "pca"):
+        raise ValueError(f"task must be 'ls-svm' or 'pca', got {task!r}")
     X_sparse = sp.csr_matrix(X_sparse)
     N, D = X_sparse.shape
     N_nnz = X_sparse.nnz
 
-    # Eq. A1
     space_sparse = N_nnz
     space_qram = N_nnz
-
-    # Eq. A2
     space_streaming = D
 
-    # Eq. A3
-    # s = max nnz in any single row or column
     row_nnz = np.diff(X_sparse.tocsr().indptr)
     col_nnz = np.diff(X_sparse.tocsc().indptr)
     s = int(max(row_nnz.max(), col_nnz.max()))
 
-    term1 = 2 * math.ceil(math.log2(max(N + 2 * D, 2)))
-    term2 = math.ceil(math.log2(s + 1)) if s > 0 else 0
-    # +3 ancilla qubits for block-encoding + 1 Hadamard test readout qubit
-    space_quantum = term1 + term2 + 3 + 1
+    # Regularisation adds D rows to the matrix and one nonzero to each column.
+    dim, sparsity = (N + 2 * D, s + 1) if task == "ls-svm" else (N + D, max(s, 1))
+    # +3 ancilla qubits for the block encoding, +1 for the Hadamard test
+    space_quantum = 2 * math.ceil(math.log2(max(dim, 2))) + math.ceil(math.log2(sparsity)) + 3 + 1
 
     return {
         "space_sparse": space_sparse,
@@ -105,9 +108,12 @@ def run_classification_experiment(
         clf_kwargs: Extra classifier kwargs.
 
     Returns:
-        Nested dict of results suitable for JSON serialization.
+        Dict of results suitable for JSON. Besides accuracy it has the balanced
+        accuracy (mean over classes, 0.5 for guessing between two) and the
+        accuracy of always predicting the most common class. On unbalanced data
+        plain accuracy says little.
     """
-    results = {
+    results: dict[str, Any] = {
         "thresholds": [],
         "space_streaming": [],
         "space_sparse": [],
@@ -115,6 +121,9 @@ def run_classification_experiment(
         "space_quantum": [],
         "accuracies_mean": [],
         "accuracies_std": [],
+        "balanced_accuracies_mean": [],
+        "balanced_accuracies_std": [],
+        "majority_baseline": float(np.unique(y, return_counts=True)[1].max() / len(y)),
     }
 
     tqdm.write(f"Running classification sweep on {dataset_name}...")
@@ -131,21 +140,24 @@ def run_classification_experiment(
         clf = RidgeClassifier(**kwargs)
 
         try:
-            scores = cross_val_score(clf, X_filtered, y, cv=cv_folds)
+            scores = cross_validate(
+                clf, X_filtered, y, cv=cv_folds, scoring=["accuracy", "balanced_accuracy"]
+            )
         except Exception as exc:
             tqdm.write(f"Skipping threshold={threshold} due to error: {exc}")
             continue
-
-        acc_mean = float(scores.mean())
-        acc_sem = float(scores.std() / np.sqrt(len(scores)))
 
         results["thresholds"].append(threshold)
         results["space_streaming"].append(spaces["space_streaming"])
         results["space_sparse"].append(spaces["space_sparse"])
         results["space_qram"].append(spaces["space_qram"])
         results["space_quantum"].append(spaces["space_quantum"])
-        results["accuracies_mean"].append(acc_mean)
-        results["accuracies_std"].append(acc_sem)
+        for key, name in (
+            ("accuracies", "test_accuracy"),
+            ("balanced_accuracies", "test_balanced_accuracy"),
+        ):
+            results[f"{key}_mean"].append(float(scores[name].mean()))
+            results[f"{key}_std"].append(float(scores[name].std() / np.sqrt(cv_folds)))
 
     # Save JSON
     json_path = f"{output_prefix}_size_vs_accuracy.json"
@@ -155,6 +167,19 @@ def run_classification_experiment(
     return results
 
 
+def document_frequency_filter(X, min_count: int) -> tuple[Any, dict[str, Any]]:
+    """Keep the columns with at least ``min_count`` nonzero entries."""
+    mask = X.getnnz(axis=0) >= min_count
+    return (X[:, mask], {"num_features": int(mask.sum())}) if mask.any() else (None, {})
+
+
+def _leading_variance(X, n_components: int) -> float:
+    """Sum of the largest squared singular values of ``X``, without centring."""
+    matrix = X if sp.issparse(X) else np.asarray(X)
+    svd = TruncatedSVD(n_components=min(n_components, matrix.shape[1] - 1), random_state=42)
+    return float(np.sum(svd.fit(matrix).singular_values_ ** 2))
+
+
 def run_pca_experiment(
     X,
     y,
@@ -162,25 +187,31 @@ def run_pca_experiment(
     filter_fn,
     dataset_name: str,
     output_prefix: str,
-    n_components: int = 2,
-    target_variance: float = 0.9,
+    n_components: int = 1,
 ) -> dict[str, Any]:
     """Run a PCA variance-recovery sweep over feature-filter thresholds.
 
+    Each point drops features and finds the first principal component of what is
+    left. ``variance_recovered`` is the variance it explains in the full matrix
+    ``X``, divided by what the first component of ``X`` itself explains. This is
+    the measure of Zhao et al. (Appendix A 1; the data is not centred). It is 1
+    when nothing is lost.
+
     Args:
-        X: Feature matrix.
+        X: Full feature matrix, dense or sparse. Turn raw text into features
+            first; ``document_frequency_filter`` then drops rare terms.
         y: Labels (unused but kept for API consistency).
         sweep_values: Threshold values.
         filter_fn: ``(X, threshold) -> (X_filtered, info_dict)``.
         dataset_name: Dataset name.
         output_prefix: File prefix.
         n_components: Number of principal components to retain.
-        target_variance: Target explained variance fraction.
 
     Returns:
         Results dict.
     """
-    results = {
+    full_variance = _leading_variance(X, n_components)
+    results: dict[str, Any] = {
         "thresholds": [],
         "space_streaming": [],
         "space_sparse": [],
@@ -195,16 +226,12 @@ def run_pca_experiment(
         if X_filtered is None or (hasattr(X_filtered, "shape") and X_filtered.shape[1] == 0):
             continue
 
-        spaces = compute_space_metrics(X_filtered)
+        spaces = compute_space_metrics(X_filtered, task="pca")
 
         try:
-            # TruncatedSVD takes sparse input. A dense copy of the 20 Newsgroups
+            # Sparse data must stay sparse: a dense copy of the 20 Newsgroups
             # matrix would need about 10 GB.
-            matrix = X_filtered if sp.issparse(X_filtered) else np.asarray(X_filtered)
-            feature_dim = matrix.shape[1]
-            svd = TruncatedSVD(n_components=min(n_components, feature_dim - 1), random_state=42)
-            svd.fit(matrix)
-            variance = float(np.sum(svd.explained_variance_ratio_))
+            variance = _leading_variance(X_filtered, n_components) / full_variance
         except Exception as exc:
             tqdm.write(f"Skipping threshold={threshold} due to SVD error: {exc}")
             continue
@@ -223,6 +250,11 @@ def run_pca_experiment(
     return results
 
 
+def _legend_below() -> None:
+    """Put the legend under the axes, where it cannot hide data."""
+    plt.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), frameon=False, fontsize="small")
+
+
 def plot_experiment_results(
     results: dict[str, Any],
     title: str,
@@ -233,8 +265,9 @@ def plot_experiment_results(
     xlim: tuple[float, float] | None = None,
     ylim: tuple[float, float] = (1e1, 1e7),
     text_positions: dict[str, tuple[float, float]] | None = None,
+    metric: str = "accuracies",
 ) -> None:
-    """Plot classification or PCA results with the shared parametric style."""
+    """Plot machine size against ``metric``: "accuracies" or "balanced_accuracies"."""
     curve_specs = [
         ("quantum", "Quantum oracle sketching", "#CD591A", "-", "D", 0, 30),
         ("qram", "QRAM-based quantum", "#808080", "--", "o", 0, 20),
@@ -245,8 +278,8 @@ def plot_experiment_results(
     plt.figure(figsize=(3.5, 3.5))
     for key, label, color, linestyle, marker, linewidth, marker_size in curve_specs:
         xm, xs, ym = get_sorted_arrays(
-            results["accuracies_mean"],
-            results["accuracies_std"],
+            results[f"{metric}_mean"],
+            results[f"{metric}_std"],
             results[f"space_{key}"],
         )
         plt.fill_betweenx(ym, xm - xs, xm + xs, color=color, alpha=0.2, edgecolor="none")
@@ -257,7 +290,7 @@ def plot_experiment_results(
     if text_positions is not None:
         add_text_annotations(text_positions)
 
-    plt.legend()
+    _legend_below()
 
     finalize_accuracy_plot(
         title=title,
@@ -301,9 +334,8 @@ def plot_pca_results(
     plt.ylim(*ylim)
     plt.tick_params(direction="in", which="both", top=False, right=True)
     plt.grid(True, which="major", ls="-", alpha=0.1)
-    plt.title(title)
-    plt.legend()
-    plt.tight_layout()
-    plt.savefig(f"{output_prefix}_size_vs_variance.pdf")
+    plt.title(title, fontsize="medium")
+    _legend_below()
+    plt.savefig(f"{output_prefix}_size_vs_variance.pdf", bbox_inches="tight")
     print(f"Saved {output_prefix}_size_vs_variance.pdf")
     plt.close()

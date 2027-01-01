@@ -2,9 +2,13 @@
 
 Provides two loaders:
 
-  load_pbmc3k()   -- 2,700 cells, fast, good for development (~seconds)
-  load_pbmc68k()  -- ~68k cells, full dataset matching Zhao et al. (2025)
-                     Figure 2b; downloads ~118 MB via scvelo on first run
+  load_pbmc3k()   -- 2,638 annotated cells, fast, good for development
+  load_pbmc68k()  -- about 66k cells, the data set used by Zhao et al.
+                     (arXiv:2604.07639); downloads ~118 MB via scvelo on first run
+
+Both label CD14+ monocytes (1) against all other cells (0). Zhao et al. use a
+different task: the average over random pairs of cell types. The accuracies are
+therefore not comparable.
 
 Both return (adata, labels) where labels are binary:
   1 = CD14+ Monocyte, 0 = all other cell types
@@ -21,17 +25,19 @@ import numpy as np
 
 
 def _binarise_labels(adata) -> np.ndarray:
-    """Extract binary CD14+ Monocyte labels from an AnnData object."""
+    """Extract binary CD14+ monocyte labels from an annotated AnnData object.
+
+    Raises:
+        ValueError: If no annotation column names CD14+ cells. Numbered clusters
+            or quantities computed from the expression matrix are no substitute.
+    """
     for col in ("bulk_labels", "cell_type", "celltype", "CellType", "leiden", "louvain"):
         if col in adata.obs.columns:
             vals = adata.obs[col].astype(str)
             mask = vals.str.contains("CD14", case=False, na=False)
             if mask.sum() > 0:
                 return mask.astype(int).values
-    pca = adata.obsm.get("X_pca")
-    if pca is not None:
-        return (pca[:, 0] > np.median(pca[:, 0])).astype(int)
-    return np.zeros(adata.n_obs, dtype=int)
+    raise ValueError("no cell-type annotation that names CD14+ cells")
 
 
 def _ensure_sparse(adata):
@@ -69,16 +75,6 @@ def _adata_is_preprocessed(adata) -> bool:
     if arr.size == 0:
         return False
     return float(np.min(arr)) < 0.0
-
-
-def _run_leiden(adata) -> None:
-    """Run Leiden clustering, preferring the fast igraph backend."""
-    import scanpy as sc
-
-    try:
-        sc.tl.leiden(adata, flavor="igraph", directed=False, n_iterations=2)
-    except (ImportError, ValueError, RuntimeError):
-        sc.tl.leiden(adata)
 
 
 def _preprocess_counts(adata, n_top_genes: int, *, min_genes: int = 200) -> Any:
@@ -126,36 +122,34 @@ def load_pbmc3k(
     cache_dir: str | None = None,
     n_top_genes: int = 500,
 ) -> tuple[Any, np.ndarray]:
-    """Return (adata, labels) for the PBMC3k dataset (2,700 cells).
+    """Return (adata, labels) for the PBMC3k dataset.
 
-    Downloads ~7 MB via scanpy on first call. Runs in ~5 seconds on A100.
+    Counts come from ``scanpy.datasets.pbmc3k`` and cell types from
+    ``scanpy.datasets.pbmc3k_processed``, which annotates 2,638 of the 2,700
+    cells. Downloads about 30 MB on the first call.
+
+    The published annotation comes from clusters of the same expression data and
+    their marker genes, so high accuracy is expected.
 
     Returns
     -------
-    adata : AnnData, shape (2700, n_top_genes)
-    labels : np.ndarray shape (2700,), dtype int  [1=CD14+ Mono, 0=other]
+    adata : AnnData, shape (2638, n_top_genes)
+    labels : np.ndarray shape (2638,), dtype int  [1=CD14+ Mono, 0=other]
     """
     try:
         import scanpy as sc
     except ImportError as exc:
-        raise ImportError("pip install scanpy anndata python-igraph") from exc
+        raise ImportError("pip install scanpy anndata") from exc
 
     if cache_dir is not None:
         os.makedirs(cache_dir, exist_ok=True)
         sc.settings.datasetdir = cache_dir
 
-    adata = sc.datasets.pbmc3k()
+    annotated = sc.datasets.pbmc3k_processed()
+    adata = sc.datasets.pbmc3k()[annotated.obs_names].copy()
+    adata.obs["cell_type"] = annotated.obs["louvain"].astype(str)
     adata = _preprocess_counts(adata, n_top_genes, min_genes=200)
-
-    if "leiden" not in adata.obs.columns:
-        import scanpy as sc
-
-        sc.pp.pca(adata, n_comps=10)
-        sc.pp.neighbors(adata)
-        _run_leiden(adata)
-
-    labels = _binarise_labels(adata)
-    return adata, labels
+    return adata, _binarise_labels(adata)
 
 
 def load_pbmc68k(
@@ -167,10 +161,7 @@ def load_pbmc68k(
     Primary source: ``scvelo.datasets.pbmc68k()`` (public, ~118 MB download,
     cached locally after the first call).  Falls back to scanpy's
     ``pbmc68k_reduced()`` (700 preprocessed cells) only when scvelo is
-    unavailable — the fallback is flagged in stdout and should not be used
-    for Zhao Figure 2b reproduction.
-
-    Matches Zhao et al. (2025) Figure 2b when the scvelo path succeeds.
+    unavailable. The fallback gives a warning and is for development only.
 
     Returns
     -------
@@ -191,15 +182,15 @@ def load_pbmc68k(
         adata = _load_pbmc68k_scvelo(cache_dir)
         # scvelo ships a lightly filtered matrix; per-cell gene counts are low.
         adata = _preprocess_counts(adata, n_top_genes, min_genes=10)
-        labels = _binarise_labels(adata)
-        print(f"  PBMC68k loaded: {adata.n_obs} cells x {adata.n_vars} genes")
-        return adata, labels
     except Exception as exc:
         warnings.warn(
             f"scvelo PBMC68k download failed ({exc!r}); "
             "falling back to scanpy pbmc68k_reduced (700 cells, dev only).",
             stacklevel=2,
         )
+    else:
+        print(f"  PBMC68k loaded: {adata.n_obs} cells x {adata.n_vars} genes")
+        return adata, _binarise_labels(adata)
 
     import scanpy as sc
 

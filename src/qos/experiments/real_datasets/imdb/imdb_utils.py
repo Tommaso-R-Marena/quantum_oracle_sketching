@@ -19,7 +19,7 @@ def load_imdb_data(
     ----------
     split:
         'train', 'test', or 'all' (default). 'all' concatenates both
-        splits to match Zhao et al. (2025) which use 50,000 reviews.
+        splits to match Zhao et al., who use 50,000 reviews.
     cache_dir:
         Optional path for HuggingFace dataset cache.
 

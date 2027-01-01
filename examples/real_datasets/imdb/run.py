@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import argparse
-import os
-import sys
 
 from sklearn.feature_extraction.text import TfidfVectorizer
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-from shared import plot_experiment_results, run_classification_experiment
+from qos.experiments.real_datasets.shared import (
+    plot_experiment_results,
+    run_classification_experiment,
+)
 
 IMDB_MIN_DFS = [
     2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 14, 16, 19, 21, 24, 28, 32, 36, 42, 48,
@@ -64,16 +63,21 @@ def run_svm():
 
 
 def run_pca():
-    from shared import plot_pca_results, run_pca_experiment
+    from qos.experiments.real_datasets.shared import (
+        document_frequency_filter,
+        plot_pca_results,
+        run_pca_experiment,
+    )
+
     X_all_raw, y_all = load_imdb_data()
+    vectorizer = TfidfVectorizer(min_df=IMDB_MIN_DFS[0], stop_words="english")
     results = run_pca_experiment(
-        X_all_raw,
+        vectorizer.fit_transform(X_all_raw),
         y_all,
         sweep_values=IMDB_MIN_DFS,
-        filter_fn=filter_fn,
+        filter_fn=document_frequency_filter,
         dataset_name="IMDb Full",
         output_prefix="imdb",
-        n_components=2,
     )
     plot_pca_results(
         results,

@@ -184,8 +184,7 @@ def finalize_accuracy_plot(
     plt.ylim(*ylim)
     plt.tick_params(direction="in", which="both", top=False, right=True)
     plt.grid(True, which="major", ls="-", alpha=0.1)
-    plt.title(title)
-    plt.tight_layout()
+    plt.title(title, fontsize="medium")
 
     if xticks is not None:
         plt.xticks(xticks, xtick_labels or [f"{100 * x:.0f}%" for x in xticks])
@@ -193,7 +192,7 @@ def finalize_accuracy_plot(
         plt.xlim(*xlim)
 
     if save_path is not None:
-        plt.savefig(save_path)
+        plt.savefig(save_path, bbox_inches="tight")
         print(f"Saved plot to {save_path}")
     if show:
         plt.show()

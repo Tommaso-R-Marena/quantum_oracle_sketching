@@ -56,6 +56,18 @@ results that do. [`archive/v1/README.md`](archive/v1/README.md) goes through the
 - Missing import in `examples/real_datasets/imdb/imdb_utils.py`.
 - The PCA sweep made dense copies of sparse data and ran out of memory on
   20 Newsgroups.
+- The PBMC3k "cell types" were not cell types: cells were labelled by whether their
+  first principal component was above the median. The loader now uses the published
+  annotation, and raises an error if labels are missing.
+- Accuracies on PBMC68k and Dorothea were reported without saying that always
+  predicting the larger class scores 96% and 90%. The sweeps now record balanced
+  accuracy and that baseline, and the notebook weights the classes equally, as the
+  paper does. The comparison with the accuracies of Zhao et al. is gone, because the
+  tasks differ and the reference numbers had no source.
+- The PCA sweep used the qubit formula for classification, and measured variance
+  against the reduced data, so dropping features seemed to help. It now uses the
+  measure of Zhao et al.
+- All five scripts in `examples/real_datasets` crashed on import.
 - The paper draft did not compile. CI now builds it, and runs the linter and the
   type checker.
 

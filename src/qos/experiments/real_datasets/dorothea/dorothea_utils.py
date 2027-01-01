@@ -6,10 +6,8 @@ and caches it locally.
 Reference: Guyon et al. (2005), NIPS 2003 Feature Selection Challenge.
 
 Note: The Dorothea validation labels were never publicly released (competition
-holdout). We use the 800-sample training set only, which matches the labelled
-portion used by Zhao et al. (2025) Figure 4b.
+holdout), so only the 800 training samples are used.
 
-Follows Zhao et al. (2025) Appendix A / Figure 4b preprocessing:
   - Binary feature matrix (800 samples x 100k sparse features)
   - Labels: +1 -> 1  (active compound), -1 -> 0 (inactive)
 """

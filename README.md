@@ -10,9 +10,9 @@ sample at a time, without storing the data set. It was introduced by Zhao, Zloka
 Neven, Babbush, Preskill, McClean and Huang in
 [*Exponential quantum advantage in processing massive classical data*](https://arxiv.org/abs/2604.07639).
 
-This repository is a modified version of
-[their code](https://github.com/haimengzhao/quantum-oracle-sketching), packaged as a
-Python library (`qos`) on JAX. It adds an exact error analysis, a study of what
+This repository started as a fork of
+[their code](https://github.com/haimengzhao/quantum-oracle-sketching) and has been
+changed substantially. It is packaged as a Python library (`qos`) on JAX. It adds an exact error analysis, a study of what
 sparsity buys, a working shadow readout, and a noise analysis. It is independent
 work and has not been reviewed or endorsed by the original authors.
 
@@ -121,10 +121,11 @@ yet run on a device.
 
 ## Real data
 
-The data-set experiments train a classical ridge classifier and compute, from a
-formula in the paper, how many logical qubits the quantum method would need. They
-do not simulate the quantum algorithm. Preprocessing differs from the paper, so
-small differences in accuracy mean nothing.
+The data-set experiments train a classical ridge classifier on fewer and fewer
+features and compute, from formulas in the paper, how many logical qubits the
+quantum method would need. They do not simulate the quantum algorithm. The tasks and
+the way features are dropped differ from the paper, so the accuracies cannot be
+compared with it. The notebook lists the differences.
 
 ## Layout
 

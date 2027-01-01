@@ -92,6 +92,21 @@ def test_binarise_labels_finds_cd14_in_bulk_labels():
     np.testing.assert_array_equal(labels, [1, 0, 1])
 
 
+def test_binarise_labels_refuses_to_invent_labels():
+    """Numbered clusters do not say which cells are monocytes."""
+    import pandas as pd
+
+    from qos.experiments.real_datasets.pbmc68k.pbmc_utils import _binarise_labels
+
+    class _Fake:
+        obs = pd.DataFrame({"leiden": ["0", "1", "2"]})
+        obsm = {"X_pca": np.array([[1.0], [2.0], [3.0]])}
+        n_obs = 3
+
+    with pytest.raises(ValueError, match="annotation"):
+        _binarise_labels(_Fake())
+
+
 @pytest.mark.filterwarnings(
     "ignore:scvelo PBMC68k download failed:UserWarning"
 )

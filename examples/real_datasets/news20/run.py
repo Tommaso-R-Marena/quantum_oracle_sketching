@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 import argparse
-import os
-import sys
 
 from sklearn.datasets import fetch_20newsgroups
 from sklearn.feature_extraction.text import TfidfVectorizer
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-from shared import plot_experiment_results, run_classification_experiment
+from qos.experiments.real_datasets.shared import (
+    plot_experiment_results,
+    run_classification_experiment,
+)
 
 NEWS20_MIN_DFS = [
     1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 22, 27, 33, 40, 49, 60, 73, 89, 109,
@@ -63,16 +62,21 @@ def run_svm():
 
 
 def run_pca():
-    from shared import plot_pca_results, run_pca_experiment
+    from qos.experiments.real_datasets.shared import (
+        document_frequency_filter,
+        plot_pca_results,
+        run_pca_experiment,
+    )
+
     X_all_raw, y_all = load_20news_data()
+    vectorizer = TfidfVectorizer(min_df=NEWS20_MIN_DFS[0], stop_words="english")
     results = run_pca_experiment(
-        X_all_raw,
+        vectorizer.fit_transform(X_all_raw),
         y_all,
         sweep_values=NEWS20_MIN_DFS,
-        filter_fn=filter_fn,
+        filter_fn=document_frequency_filter,
         dataset_name="20 Newsgroups",
         output_prefix="20news",
-        n_components=2,
     )
     plot_pca_results(
         results,
