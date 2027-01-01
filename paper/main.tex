@@ -1,0 +1,338 @@
+% Draft. Build from this folder with:  latexmk -pdf main.tex
+% Prepared with the help of an AI assistant. The author has not yet checked the
+% proofs; do that, and follow the venue's rules on AI use, before submitting.
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.6cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,graphicx}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{microtype}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+\graphicspath{{../results/figures/}}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\newcommand{\ket}[1]{|#1\rangle}
+\newcommand{\bra}[1]{\langle#1|}
+\newcommand{\ketbra}[2]{\ket{#1}\bra{#2}}
+\newcommand{\braket}[2]{\langle#1|#2\rangle}
+\newcommand{\dnorm}[1]{\lVert#1\rVert_\diamond}
+\newcommand{\tnorm}[1]{\lVert#1\rVert_1}
+\newcommand{\eps}{\varepsilon}
+\newcommand{\e}{\mathrm{e}}
+\newcommand{\iu}{\mathrm{i}}
+\newcommand{\conj}[1]{\overline{#1}}
+\DeclareMathOperator{\real}{Re}
+\DeclareMathOperator{\diag}{diag}
+
+\title{The exact error of quantum oracle sketching\\ for Boolean functions}
+\author{Tommaso R. Marena\\
+\small Department of Mathematics and Statistics, The Catholic University of America, Washington, DC\\
+\small \texttt{marena@cua.edu}}
+\date{Draft, not submitted}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Quantum oracle sketching, introduced by Zhao et al., builds the oracle of a quantum
+algorithm from a stream of random classical samples without storing them. For a
+Boolean function on $N$ inputs and uniform samples, we compute the averaged channel
+of the sketch and its diamond distance to the phase oracle in closed form. If the
+function has $K\ge 2$ ones and the number of samples $M$ is large, the distance is
+$(1-1/K)\,2\pi^2N/M$ to leading order. The constant in the sample bound of Zhao et
+al.\ is therefore optimal for their sketch. We then ask whether a sparse function
+needs fewer samples. On uniform data it does not: every method needs about
+$N\ln(1/\eps)$ samples even if $K=1$, and storing the ones that appear is nearly
+optimal. We also give the exact variance of the interferometric classical shadow
+used for readout, and the best number of samples when every sample adds gate noise.
+\end{abstract}
+
+\section{Introduction}
+
+Zhao et al.~\cite{zhao2026exponential} showed how to run a quantum query algorithm
+on a classical data set that is too large to store. Every random sample $(x,f(x))$
+triggers one small rotation and is then forgotten. After enough samples the
+rotations add up to the oracle of~$f$. The number of samples is the main cost of
+the method, and their Theorem~D.12 bounds it from above.
+
+This note makes that bound exact for the most basic case, the phase oracle of a
+Boolean function with uniform samples. The averaged sketch multiplies the density
+matrix entrywise by a matrix with three distinct values, and its distance to the
+target reduces to a maximisation over one number (\cref{prop:exact}). The answer
+shows how good the bound is, and that its constant cannot be improved
+(\cref{cor:tight}).
+
+\Cref{sec:sparse} turns to functions with few ones. It is tempting to expect that
+the number of samples scales with the number of ones $K$ instead of $N$. We show
+that this is impossible for uniform data, whatever the method, and that splitting
+the domain into blocks does not help either. \Cref{sec:shadow,sec:noise} treat the
+readout of a trained model and the effect of noise.
+
+The tools are standard: the analysis of averaged random gates goes back to the
+mixing lemma~\cite{hastings2017turning,campbell2017shorter} and randomised
+compiling of Hamiltonian evolution~\cite{campbell2019random}. All statements were
+also checked numerically. The code extends that of Zhao et al.~\cite{qoscode}.
+
+\section{The averaged sketch}
+\label{sec:channel}
+
+Let $f:\{0,\dots,N-1\}\to\{0,1\}$ have $K\ge1$ ones. The sketch draws $M$
+independent uniform inputs $x_i$ and applies
+$\exp\!\big(\iu\theta f(x_i)\ketbra{x_i}{x_i}\big)$ for each, with
+$\theta=\pi N/M$. The target is the phase oracle $U=\sum_x(-1)^{f(x)}\ketbra xx$.
+Write $\mathcal C$ for the channel of the sketch averaged over the samples and
+$\mathcal U$ for $\rho\mapsto U\rho U^\dagger$. We measure error by
+$\dnorm{\mathcal C-\mathcal U}\in[0,2]$.
+
+In a single run, input $x$ acquires the phase $\theta m_xf(x)$, where $m_x$ counts
+how often $x$ was drawn. Averaging over the multinomial counts gives
+$\mathcal C(\rho)=C\circ\rho$, the entrywise product, with $C_{xx}=1$ and, for
+$x\neq y$,
+\begin{equation}
+  C_{xy}=\begin{cases}
+    1 & f(x)=f(y)=0,\\[2pt]
+    b=\big(1+\tfrac{\e^{\iu\theta}-1}{N}\big)^M & f(x)=1,\ f(y)=0,\\[2pt]
+    c=\big(1-\tfrac4N\sin^2\tfrac\theta2\big)^M & f(x)=f(y)=1,
+  \end{cases}
+  \label{eq:channel}
+\end{equation}
+and $C_{xy}=\conj b$ if $f(x)=0$, $f(y)=1$. Indeed, samples are independent, so each
+entry is the $M$th power of the average of
+$\exp(\iu\theta f(x)\mathbf 1[z=x]-\iu\theta f(y)\mathbf 1[z=y])$ over one draw $z$.
+
+\begin{lemma}\label{lem:schur}
+Let $D$ be a Hermitian matrix and $\Phi(\rho)=D\circ\rho$. Then
+\[
+  \dnorm\Phi=\max_w g(w),\qquad
+  g(w)=\tnorm{\sqrt w\,D\sqrt w},
+\]
+where $w$ runs over probability vectors and $\sqrt w=\diag(\sqrt{w_x})$. The
+function $g$ is concave.
+\end{lemma}
+\begin{proof}
+$\Phi$ preserves Hermiticity, so the norm is attained at a pure state of system and
+ancilla~\cite{watrous2018theory}, $\ket\psi=\sum_x\sqrt{w_x}\ket x\ket{\phi_x}$. Then
+$(\Phi\otimes\mathrm{id})(\ketbra\psi\psi)=W\sqrt w\,D\sqrt w\,W^\dagger$ with the
+isometry $W\ket x=\ket x\ket{\phi_x}$, which preserves the trace norm. For concavity,
+let $w=sw'+(1-s)w''$ and consider
+$\sqrt s\ket{\psi'}\ket0+\sqrt{1-s}\ket{\psi''}\ket1$, where $\psi',\psi''$ have
+weights $w',w''$. Its system weights are $w$, so its value is $g(w)$. Dephasing the
+flag qubit commutes with $\Phi$, does not increase the trace norm, and leaves
+$sg(w')+(1-s)g(w'')$.
+\end{proof}
+
+\begin{proposition}\label{prop:exact}
+Let $\gamma=(1-\frac1K)(1-c)$. Then
+\begin{equation}
+  \dnorm{\mathcal C-\mathcal U}=\max_{q}\Big\{\gamma q+
+  \sqrt{\gamma^2q^2+4|1+b|^2q(1-q)}\Big\},
+  \label{eq:exact}
+\end{equation}
+where $q\in[0,1]$ if $K<N$ and $q=1$ if $K=N$. If $\gamma\ge|1+b|$ or $K=N$, this is
+equal to $2(1-\frac1K)(1-c)$.
+\end{proposition}
+\begin{proof}
+Conjugating with $U$ does not change trace norms. It turns the difference into
+entrywise multiplication by the matrix $D$ with $D_{xy}=-(1-c)$ for distinct ones
+$x,y$ of $f$, $D_{xy}=-(1+b)$ or its conjugate if exactly one of them is a one, and
+$D_{xy}=0$ otherwise. $D$ is invariant under permutations of the ones and of the
+zeros. By concavity an optimal $w$ is constant on each set, with total weight $q$ on
+the ones.
+
+On the $K-1$ dimensions of vectors supported on the ones and orthogonal to the
+constant vector, $\sqrt w D\sqrt w$ acts as $q(1-c)/K$. This contributes $\gamma q$.
+On vectors supported on the zeros and orthogonal to the constant vector it vanishes.
+On the two constant vectors it acts as
+\[
+  \begin{pmatrix}-\gamma q&-(1+b)\sqrt{q(1-q)}\\
+  -\conj{(1+b)}\sqrt{q(1-q)}&0\end{pmatrix}.
+\]
+Its eigenvalues have opposite signs, and their absolute values sum to the square root
+in~\eqref{eq:exact}. The maximand is concave in $q$ with slope
+$2(\gamma^2-|1+b|^2)/\gamma$ at $q=1$. If this is not negative, the maximum is at
+$q=1$.
+\end{proof}
+
+\begin{corollary}\label{cor:tight}
+For fixed $N$ and $K$, as $M\to\infty$,
+\[
+  \dnorm{\mathcal C-\mathcal U}=\kappa\,\frac{2\pi^2N}{M}+O(M^{-2}),\qquad
+  \kappa=\begin{cases}1-\frac1K&K\ge2,\\[2pt]\frac14\big(1-\frac1N\big)&K=1.\end{cases}
+\]
+\end{corollary}
+\begin{proof}
+Expanding \eqref{eq:channel} gives $1-c=\pi^2N/M+O(M^{-2})$ and
+$|1+b|=\frac{\pi^2N}{2M}(1-\frac1N)+O(M^{-2})$. For $K\ge2$ we have
+$1-\frac1K\ge\frac12>\frac12(1-\frac1N)$, so $\gamma\ge|1+b|$ for large $M$ and
+\cref{prop:exact} applies. For $K=1$, $\gamma=0$, and the maximum $|1+b|$ is attained
+at $q=\frac12$.
+\end{proof}
+
+Theorem~D.12 of~\cite{zhao2026exponential} states that
+$M\ge2p_{\max}t^2/\eps$ samples suffice for error~$\eps$. Here $p_{\max}=1/N$ and
+$t=\pi N$, so the bound on the error is $2\pi^2N/M$. By \cref{cor:tight} the constant
+$2$ cannot be replaced by a smaller one that works for all $N$ and $K$. This concerns
+their sketch. Their Theorem~D.14 shows that the order of the bound is optimal for all
+methods. \Cref{fig:error} and \cref{tab:samples} show how close the two are.
+
+Two remarks. First, one run of the sketch is much less accurate than the average: its
+phases fluctuate by $\pi\sqrt{(1-1/N)N/M}$, so its error falls as $M^{-1/2}$. Second, if $Q$
+independent sketches act one after the other, coherences multiply and $c$ becomes
+$c^Q$. The error grows linearly in $Q$ to first order, so the total number of samples
+grows as $Q^2$, as in Theorem~D.13 of~\cite{zhao2026exponential}.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{channel_error.pdf}
+  \caption{Left: exact diamond distance of the averaged channel, the bound
+  $2\pi^2N/M$, the largest error $\max_x|\e^{\iu\theta m_xf(x)}-(-1)^{f(x)}|$ of single
+  runs (mean of 2,000), and the total variation distance of the output of
+  $H^{\otimes n}\mathcal C H^{\otimes n}$ on $\ket{0^n}$. Right: exact distance divided
+  by the bound at $M=10^8$, against $1-1/K$.}
+  \label{fig:error}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \caption{Samples needed for diamond error $0.1$ when half of the inputs are ones,
+  computed from \cref{prop:exact}, and the sufficient number from Theorem~D.12.}
+  \label{tab:samples}
+  \small
+  \input{../results/tables/table_sample_complexity.tex}
+\end{table}
+
+\section{Sparse functions}
+\label{sec:sparse}
+
+Suppose now that $K\ll N$. By \cref{cor:tight} the sketch gains nothing from this.
+
+\paragraph{Storing the ones.} Keep every $x$ that arrives with $f(x)=1$ and treat all
+other inputs as zeros. A given one is missed with probability
+$(1-\frac1N)^M\le\e^{-M/N}$, so $M=N\ln(K/\delta)$ samples find all ones with
+probability at least $1-\delta$. The oracle is then exact for any number of uses. The
+memory is $K\log_2N$ bits.
+
+\begin{proposition}\label{prop:lower}
+Let $N\ge2$. Suppose a procedure turns $M$ uniform samples of $f$ into a channel whose
+average is within diamond distance $\eps$ of the phase oracle, for every $f$ with at
+most one $1$. Then $(1-\frac1N)^M\le\eps$, so $M\ge(N-1)\ln(1/\eps)$.
+\end{proposition}
+\begin{proof}
+Compare $f=0$ with the indicator of a single point $x_0$. With probability
+$r=(1-\frac1N)^M$ the point is not drawn, and the data is the same in both cases. The
+averaged channels are $r\mathcal A+(1-r)\mathcal B$ and $r\mathcal A+(1-r)\mathcal B'$,
+at distance at most $2(1-r)$. The two phase oracles are at distance $2$, as the state
+$(\ket{x_0}+\ket{x_1})/\sqrt2$ shows. Hence $2\le2(1-r)+2\eps$.
+\end{proof}
+
+So no method can replace $N$ by $K$ on uniform data, and storing the ones is optimal up
+to the factor $\ln(K/\delta)/\ln(1/\eps)$. If the data comes from a known set $S$ that
+contains all ones, $N$ is replaced by $|S|$. Selecting such samples from a uniform
+stream keeps a fraction $|S|/N$ of them, which cancels the gain. \Cref{fig:sparse}
+compares the strategies.
+
+\paragraph{Blocks.} One can split the domain into blocks of sizes $s_\ell$ and sketch
+each with its own $M_\ell$ samples. The bounds satisfy
+$\max_\ell s_\ell/M_\ell\ge\sum_\ell s_\ell/\sum_\ell M_\ell$, so no allocation
+improves on a single sketch.
+
+\paragraph{Relation to the lower bound of Zhao et al.} Theorem~D.14
+of~\cite{zhao2026exponential} requires order $p_{\max}t^2Q^2/\eps$ samples for $Q$
+oracle uses, while storing a function needs a number of samples that does not depend
+on $Q$. There is no contradiction. Their theorem covers sources whose probabilities
+$p(x)$ are unknown and enter the target oracle, so these must be estimated. Here they
+are known. What sketching saves in our setting is memory: about $\log_2N$ qubits
+instead of $N$ bits for a general $f$. For $K$ polylogarithmic in $N$, the list of
+ones is as small, and storing it is the better choice.
+
+\paragraph{Structure.} Few samples suffice if $f$ has a short description that can be
+found by regression. For example, if $(-1)^f$ is a sum of few Walsh functions, orthogonal
+matching pursuit~\cite{tropp2007signal} recovers it. For random functions of three
+parities on 8 bits this took about 48 samples in our tests, while a lookup table
+needed about 2,000. For functions with a random set of ones the method failed, as it
+must.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{sparse_strategies.pdf}
+  \caption{Left: largest error over the inputs, averaged over 1,000 simulated data
+  streams. ``Half pilot, half sketch'' stores the ones found in the first half of the
+  data and sketches the remaining inputs with the second half. Right: samples needed for
+  total error $0.1$ over $Q$ oracle uses.}
+  \label{fig:sparse}
+\end{figure}
+
+\section{Readout}
+\label{sec:shadow}
+
+To use a trained model $\ket w$ offline one needs signed overlaps with test vectors.
+The interferometric classical shadow (Lemma~F.16 of~\cite{zhao2026exponential})
+applies a random Clifford circuit to $(\ket0\ket0+\ket1\ket w)/\sqrt2$, measures, and
+stores the stabiliser state $\ket r=\ket0\ket{r_0}+\ket1\ket{r_1}$ that corresponds to
+the outcome. It is a classical shadow~\cite{huang2020predicting} with a suitable
+observable. With $D$ the dimension including the extra qubit,
+\[
+  \hat o=(D+1)\,2\real\big(\conj{\braket0{r_0}}\,\braket x{r_1}\big)
+\]
+has mean $\real\braket xw$.
+
+\begin{proposition}
+For unit vectors $x$ and $w$, the variance of $\hat o$ is
+\[
+  \frac{D+1}{D+2}\Big(3+|\braket xw|^2\Big)-\big(\real\braket xw\big)^2\le4 .
+\]
+\end{proposition}
+\begin{proof}
+Let $O=\ketbra{0}{1}\otimes\ketbra{0}{x}+\ketbra10\otimes\ketbra x0$, so that
+$\hat o=(D+1)\bra rO\ket r$, and let $\rho$ be the projector on the prepared state.
+Clifford circuits form a 3-design~\cite{webb2016clifford,zhu2017multiqubit}. As $O$ is
+traceless, the third moment of the uniform measure gives
+\[
+  \mathbb E\,\hat o^2=\frac{D+1}{D+2}\Big(\operatorname{tr}O^2+2\operatorname{tr}\rho O^2\Big).
+\]
+Here $\operatorname{tr}O^2=2$, and $O^2$ is the projector on the span of $\ket0\ket0$ and
+$\ket1\ket x$, so $\operatorname{tr}\rho O^2=\frac12(1+|\braket xw|^2)$. The bound
+follows from $\frac{D+1}{D+2}(3+|\braket xw|^2)\le4$.
+\end{proof}
+
+The mean of $T$ stored outcomes has standard error at most $2/\sqrt T$ for every fixed
+$x$. The sparsity of $x$ matters only if the guarantee must hold for all sparse $x$ at
+the same time. In simulations with dimension 16 and up to 1,600 outcomes, errors were 0.83
+to 0.91 times $2/\sqrt T$ for test vectors with 1, 4 and 16 nonzero entries.
+
+\section{Noise}
+\label{sec:noise}
+
+Every sample costs a gate. Suppose each is followed by global depolarising noise of
+strength $p$ on $n=\log_2N$ qubits, a deliberately simple model. Depolarising noise
+commutes with unitary gates, so the total error is at most
+\begin{equation}
+  \frac{2\pi^2N}{M}+2\big(1-(1-p)^M\big)\big(1-N^{-2}\big).
+\end{equation}
+For small $p$ the best number of samples is close to $\pi\sqrt{N/p}$, with error bound
+$4\pi\sqrt{Np}$. More data then makes the result worse. Error $\eps$ is guaranteed only
+if $p$ is below about $\eps^2/(16\pi^2N)$, which is $6\times10^{-8}$ for $N=1024$ and
+$\eps=0.1$. Useful sketches will need error correction.
+
+\section{Discussion}
+
+For Boolean functions and uniform samples, the sample bound of Zhao et al.\ describes
+the sketch almost exactly. Savings must come from elsewhere: a better data source, a
+function with structure that can be learned, or a goal that needs less than the full
+oracle. Open questions are the exact error for general phases and non-uniform sources,
+and whether some other memory-efficient method beats the constant of the sketch.
+
+\paragraph{Code and data.} The library, scripts and data are at
+\url{https://github.com/Tommaso-R-Marena/quantum_oracle_sketching}. Each figure and
+table is produced by one script.
+
+\bibliographystyle{unsrt}
+\bibliography{references}
+\end{document}
