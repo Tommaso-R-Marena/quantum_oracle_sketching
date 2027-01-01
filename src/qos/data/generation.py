@@ -1,11 +1,11 @@
-"""Data sampling interfaces for vectors, matrices, Boolean functions, and k-Forrelation.
-
-# Copyright (c) 2026 Tommaso R. Marena. MIT License.
-"""
+# Copyright 2026 Haimeng Zhao and co-authors (original work)
+# Copyright 2026 Tommaso R. Marena (modifications)
+# SPDX-License-Identifier: Apache-2.0
+# Derived from data_generation.py in https://github.com/haimengzhao/quantum-oracle-sketching
+# and modified; see NOTICE.
+"""Data sampling interfaces for vectors, matrices, Boolean functions, and k-Forrelation."""
 
 from __future__ import annotations
-
-from typing import TYPE_CHECKING, Union
 
 import jax
 import jax.numpy as jnp
@@ -13,9 +13,6 @@ from jax import random
 
 from qos.config import int_dtype, real_dtype
 from qos.utils.numerical import fwht  # O(N log N) vector WHT, not the matrix builder
-
-if TYPE_CHECKING:
-    pass
 
 __all__ = ["matrix_data", "vector_data", "boolean_data", "k_forrelation_data"]
 
@@ -97,127 +94,88 @@ class boolean_data:
 
 
 class k_forrelation_data:
-    """Data generation for k-Forrelation oracle property estimation."""
+    """Instances of the ``k``-Forrelation problem.
 
-    def __init__(
-        self,
-        n: int,
-        k: int,
-        key: jax.Array,
-        noise_level: float = 0.0,
-    ):
+    For ``f_1, ..., f_k : {0,1}^n -> {+1,-1}`` and ``N = 2^n``,
+
+        Phi = <0| H D_1 H D_2 H ... D_k H |0>
+            = N^{-(k+1)/2} sum_{x_1..x_k} f_1(x_1) (-1)^{x_1.x_2} f_2(x_2) ... f_k(x_k),
+
+    where ``D_i`` is the phase oracle of ``f_i`` and ``H`` the normalised
+    Hadamard transform (Aaronson and Ambainis, arXiv:1411.5729).
+
+    Args:
+        n: Number of bits.
+        k: Number of functions.
+        noise_level: Probability with which each function value is flipped.
+    """
+
+    def __init__(self, n: int, k: int, noise_level: float = 0.0) -> None:
+        if n < 1 or k < 1:
+            raise ValueError("n and k must be positive")
+        if not 0.0 <= noise_level <= 1.0:
+            raise ValueError("noise_level must lie in [0, 1]")
         self.n = n
         self.k = k
-        self.key = key
         self.noise_level = noise_level
         self.dim = 2**n
 
-    def sample_functions(
-        self,
-        key: Union[jax.Array, int],
-    ) -> Union[list[jax.Array], tuple[jax.Array, jax.Array]]:
-        """Sample k random Boolean function layers.
+    def _flip(self, key: jax.Array, values: jax.Array) -> jax.Array:
+        flips = random.bernoulli(key, p=self.noise_level, shape=values.shape)
+        return jnp.where(flips, -values, values)
 
-        Supports two calling conventions:
-
-        **New API** (notebook Cell 5, tests using the key-based interface):
-            ``sample_functions(key: jax.Array)``
-            Returns a ``list`` of k full \u00b11 arrays each of shape ``(2**n,)``.
-            Use this to call ``compute_exact_forrelation``.
-
-        **Legacy API** (any code that used the old streaming interface):
-            ``sample_functions(num_samples: int)``
-            Returns ``(indices, values)`` where both arrays have shape
-            ``(num_samples,)`` and ``values`` are drawn i.i.d. from {-1, +1}.
-            This API is kept for backward compatibility with existing tests
-            and notebooks that pass an integer sample count.
-
-        Args:
-            key: Either a JAX PRNG key (new API) or a plain Python int
-                 giving the number of samples (legacy API).
-
-        Returns:
-            New API: ``list[jax.Array]`` of k arrays of shape ``(2**n,)``.
-            Legacy API: ``tuple[jax.Array, jax.Array]`` of (indices, values).
-        """
-        # --- Legacy API: integer sample count ---
-        if isinstance(key, int):
-            num_samples = key
-            self.key, k1, k2 = random.split(self.key, 3)
-            indices = random.randint(
-                k1, shape=(num_samples,), minval=0, maxval=self.dim, dtype=int_dtype
-            )
-            values = random.choice(k2, jnp.array([-1.0, 1.0]), shape=(num_samples,))
-            if self.noise_level > 0:
-                self.key, kn = random.split(self.key)
-                flips = random.bernoulli(kn, p=self.noise_level, shape=(num_samples,))
-                values = jnp.where(flips, -values, values)
-            return indices, values
-
-        # --- New API: JAX PRNG key, returns full function layers ---
-        keys = random.split(key, self.k)
-        funcs = [
-            random.choice(keys[i], jnp.array([-1.0, 1.0]), shape=(self.dim,))
+    def sample_functions(self, key: jax.Array) -> list[jax.Array]:
+        """Independent uniformly random functions; ``Phi`` is about ``N^{-1/2}``."""
+        keys = random.split(key, 2 * self.k)
+        return [
+            self._flip(keys[2 * i + 1], random.choice(
+                keys[2 * i], jnp.array([-1.0, 1.0], dtype=real_dtype), shape=(self.dim,)))
             for i in range(self.k)
         ]
-        if self.noise_level > 0:
-            noise_keys = random.split(keys[-1], self.k)
-            funcs = [
-                jnp.where(
-                    random.bernoulli(noise_keys[i], p=self.noise_level, shape=(self.dim,)),
-                    -funcs[i], funcs[i],
-                )
-                for i in range(self.k)
-            ]
-        return funcs
+
+    def sample_forrelated_functions(self, key: jax.Array) -> list[jax.Array]:
+        """Correlated functions with ``Phi`` close to ``sqrt(2/pi) = 0.80``.
+
+        ``f_2, ..., f_k`` are random and ``f_1`` is the sign of the transform it
+        is compared with. (For ``k = 1`` this is a constant function.)
+        """
+        keys = random.split(key, self.k + 1)
+        rest = [
+            random.choice(k, jnp.array([-1.0, 1.0], dtype=real_dtype), shape=(self.dim,))
+            for k in keys[1:self.k]
+        ]
+        amplitude = self._transform(rest)
+        first = jnp.where(amplitude >= 0, 1.0, -1.0)
+        return [self._flip(random.fold_in(keys[0], i), f) for i, f in enumerate([first, *rest])]
+
+    def _transform(self, diagonals: list[jax.Array]) -> jax.Array:
+        """``H D_1 H D_2 ... D_m H |0>`` for the given diagonals."""
+        root = jnp.sqrt(self.dim)
+        state = jnp.full((self.dim,), 1.0 / root)
+        for diagonal in reversed(diagonals):
+            state = fwht(diagonal * state) / root
+        return state
 
     def compute_exact_forrelation(self, functions: list[jax.Array]) -> float:
-        """Compute exact ``k``-Forrelation value via fast Walsh-Hadamard transform.
+        """``Phi`` for the given functions."""
+        return self.quantum_query_algorithm(functions)
 
-        Args:
-            functions: List of ``k`` arrays, each shape ``(2**n,)`` with \u00b11 entries.
-                       Obtain these by calling ``sample_functions(key)`` with a
-                       JAX PRNG key (new API), not with an integer.
+    def quantum_query_algorithm(self, oracle_diagonals: list[jax.Array]) -> float:
+        """Mean outcome of a Hadamard test on ``H O_1 H O_2 ... O_k H``.
 
-        Returns:
-            Exact scalar ``Phi_k``.
-
-        Mathematical note:
-            Phi_k = (1/2^n)^(k-1) * mean(f_1 * H(f_2 * H(...H(f_k)...)))
-            where H = unnormalized 2^n x 2^n Walsh-Hadamard matrix applied
-            as a vector operation via fwht() in O(N log N).
+        Each of the ``k`` oracles is used once. For sketched oracles pass their
+        expected diagonals: the Hadamard test only sees the coherence between
+        "oracle applied" and "oracle not applied", so the expected diagonal
+        gives its mean outcome exactly.
         """
-        assert len(functions) == self.k, (
-            f"Expected {self.k} function layers, got {len(functions)}. "
-            "Make sure you called sample_functions(key) with a JAX PRNG key, "
-            "not sample_functions(num_samples) which returns (indices, values)."
-        )
-        result = functions[-1].astype(real_dtype)
-        for f in reversed(functions[:-1]):
-            result = fwht(result) / self.dim
-            result = f.astype(real_dtype) * result
-        return float(jnp.mean(result))
+        if len(oracle_diagonals) != self.k:
+            raise ValueError(f"expected {self.k} diagonals, got {len(oracle_diagonals)}")
+        return float(jnp.real(self._transform(oracle_diagonals)[0]))
 
-    def quantum_query_algorithm(self, oracle_diag: jax.Array) -> float:
-        """Simulate an O(1)-query Hadamard-test estimator for Forrelation.
+    def classical_query_scale(self) -> float:
+        """``N^{1-1/k}``, the classical query complexity without constants and logs.
 
-        Args:
-            oracle_diag: Diagonal phase oracle representation with shape ``(2**n,)``.
-
-        Returns:
-            Scalar estimate of Forrelation.
+        Bansal and Sinha (arXiv:2008.07003) prove the lower bound up to
+        logarithms and factors that depend only on ``k``.
         """
-        return float(jnp.real(jnp.mean(oracle_diag)))
-
-    def classical_streaming_complexity(self, epsilon: float) -> int:
-        """Return theoretical classical complexity lower bound.
-
-        Args:
-            epsilon: Additive error target.
-
-        Returns:
-            Integer lower bound ``ceil(N^(1-1/k) / epsilon^2)`` matching the
-            Aaronson-Ambainis k-Forrelation separation.
-        """
-        exponent = 1.0 - 1.0 / self.k
-        return int(jnp.ceil((self.dim ** exponent) / (epsilon ** 2)))
+        return float(self.dim ** (1.0 - 1.0 / self.k))

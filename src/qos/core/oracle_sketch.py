@@ -1,102 +1,144 @@
+# Copyright 2026 Haimeng Zhao and co-authors (original work)
+# Copyright 2026 Tommaso R. Marena (modifications)
+# SPDX-License-Identifier: Apache-2.0
+# Derived from qos.py in https://github.com/haimengzhao/quantum-oracle-sketching
+# and modified; see NOTICE.
 """Quantum oracle sketching: expected-unitary constructions.
 
-# Copyright (c) 2026 Tommaso R. Marena. MIT License.
+Each function returns the expected operator of a sketch built from
+``unit_num_samples`` data points. For Boolean oracles, ``qos.core.channel`` has
+the exact averaged channel and its diamond distance to the ideal oracle.
 """
 
 from __future__ import annotations
-
-from typing import TYPE_CHECKING
 
 import jax
 import jax.numpy as jnp
 from jax import random
 
-from qos.config import DEFAULT_CONFIG, real_dtype
+from qos.config import DEFAULT_CONFIG, int_dtype, real_dtype
 
-if TYPE_CHECKING:
-    pass
+
+def _expected_phase_diagonal(
+    probs: jax.Array, angles: jax.Array, num_samples: int
+) -> jax.Array:
+    """``E[prod_i exp(i angle(x_i) |x_i><x_i|)]`` for ``num_samples`` draws from ``probs``."""
+    return jnp.exp(num_samples * jnp.log1p(probs * jnp.expm1(1j * angles)))
 
 
 def q_oracle_sketch_boolean(
     truth_table: jax.Array,
     unit_num_samples: int,
 ) -> tuple[jax.Array, int]:
-    """Uniform Boolean phase-oracle diagonal via expected-unitary accumulation.
+    """Expected diagonal of a Boolean phase-oracle sketch with uniform data.
 
-    Implements the Zhao et al. (2025) log-sum expected-unitary construction
-    used as the baseline throughout the paper.
-
-    See: Marena (2026), §2.1, Eq. (1) (``eq:logsum``); error bound Eq. (2)
-    (``eq:zhao_bound``), ``|d_hat_M(x) - e^{i pi}| <= C sqrt(N/M)``.
+    Zhao et al. (arXiv:2604.07639), Theorem D.12 with ``p = 1/N``, ``t = pi N``:
+    ``M >= 2 pi^2 N / eps`` samples give diamond distance at most ``eps`` for
+    one oracle use. The error of the averaged channel falls as ``1/M``; the
+    phase error of one particular run falls as ``1/sqrt(M)``.
 
     Args:
         truth_table: Boolean function ``f in {0,1}^N`` as a length-N array.
-        unit_num_samples: Sample budget ``M`` (the log-sum exponent).
+        unit_num_samples: Number of samples ``M``.
 
     Returns:
-        Tuple ``(diag, M)`` where ``diag`` is the length-N complex oracle
-        diagonal approximating ``(e^{i pi f(x)})_x`` and ``M`` the budget used.
+        ``(diag, M)`` where ``diag`` approximates ``(-1)^{f(x)}``.
     """
-    M = int(unit_num_samples)
-    f = truth_table.astype(jnp.float64)
-    N = f.shape[0]
-    p = jnp.float64(1.0) / jnp.float64(N)
-    t_over_M = jnp.float64(jnp.pi * N) / jnp.float64(M)
-    phase_arg = jnp.complex128(1j) * t_over_M * f
-    log_diag = jnp.log1p(p * jnp.expm1(phase_arg))
-    diag = jnp.exp(jnp.float64(M) * log_diag)
-    return diag, M
+    num_samples = int(unit_num_samples)
+    f = truth_table.astype(real_dtype)
+    dim = f.shape[0]
+    probs = jnp.full((dim,), 1.0 / dim, dtype=real_dtype)
+    return _expected_phase_diagonal(probs, jnp.pi * dim / num_samples * f, num_samples), num_samples
+
+
+def q_oracle_sketch_boolean_known_support(
+    truth_table: jax.Array,
+    support: jax.Array,
+    unit_num_samples: int,
+) -> tuple[jax.Array, int]:
+    """Expected diagonal when the data is drawn from a known set ``S``.
+
+    This is Theorem D.12 with ``p = 1/|S|`` and ``t = pi |S|``, so
+    ``2 pi^2 |S| / eps`` samples suffice. It helps only if the data source
+    itself draws from ``S`` (or can be queried there). If the source is uniform
+    over all ``N`` inputs, keeping just the samples in ``S`` discards a fraction
+    ``1 - |S|/N`` of them and the total is back at ``2 pi^2 N / eps``.
+
+    Args:
+        truth_table: Boolean function as a length-N array.
+        support: Boolean mask of ``S``; must contain every ``x`` with ``f(x)=1``.
+        unit_num_samples: Number of samples ``M``, all drawn from ``S``.
+
+    Returns:
+        ``(diag, M)``.
+
+    Raises:
+        ValueError: If ``S`` is empty or misses a point with ``f(x) = 1``.
+    """
+    num_samples = int(unit_num_samples)
+    f = truth_table.astype(real_dtype)
+    mask = support.astype(bool)
+    size = int(jnp.sum(mask))
+    if size == 0:
+        raise ValueError("support is empty")
+    if bool(jnp.any((f != 0) & ~mask)):
+        raise ValueError("support must contain every input with f(x) = 1")
+    probs = mask.astype(real_dtype) / size
+    return _expected_phase_diagonal(probs, jnp.pi * size / num_samples * f, num_samples), num_samples
 
 
 def q_oracle_sketch_boolean_adaptive(
     truth_table: jax.Array,
     unit_num_samples: int,
-    pilot_frac: float = 0.1,
+    pilot_frac: float = 0.5,
     key: jax.Array | None = None,
 ) -> tuple[jax.Array, int, jax.Array]:
-    """Adaptive Boolean oracle diagonal -- K-sparse importance sampling.
+    """Learn part of the function from a pilot, then sketch the rest.
 
-    Two-phase (pilot + main) importance-weighted construction that reduces the
-    sample cost from ``O(N Q^2/eps^2)`` to ``O(K Q^2/eps^2)`` for K-sparse f.
+    The pilot draws ``pilot_frac * M`` uniform samples ``(x, f(x))`` and stores
+    the support points it hits, which takes ``log2 N`` bits each. Their phases
+    are then applied exactly. The remaining samples form a uniform sketch that
+    acts on the inputs the pilot did not see.
 
-    See: Marena (2026), §3, Algorithm 1 (``alg:adaptive``) and Theorem 1
-    (``thm:adaptive``): for ``M_main = O(K/eps^2)`` the support error obeys
-    ``Pr[max_{x:f(x)=1} |d_hat(x) - e^{i pi}| > eps] <= delta``. The
-    off-support case is exact (``theta(x)=0 => d_hat(x)=1``).
+    What to expect (``docs/theory.md``, section 3):
+
+    * Once the pilot has ``N ln(K/delta)`` samples it has seen the whole support
+      with probability ``1 - delta``, and the oracle is exact for any number of
+      queries. That is classical learning, in ``K log2 N`` bits.
+    * Before that point the worst-case error is hardly better than the uniform
+      sketch, because one missed support point is enough to keep it large.
+    * No method that sees only uniform samples can use fewer than about
+      ``N ln(1/eps)`` of them, so there is no ``N/K`` saving.
 
     Args:
-        truth_table: Boolean function ``f in {0,1}^N`` as a length-N array.
-        unit_num_samples: Total sample budget ``M = M_pilot + M_main``.
-        pilot_frac: Pilot fraction ``rho in (0,1)``; ``M_pilot = floor(rho M)``.
-        key: Optional JAX PRNG key for the pilot draws.
+        truth_table: Boolean function as a length-N array. Only the values at
+            sampled inputs are used for the pilot.
+        unit_num_samples: Total samples ``M``, pilot included.
+        pilot_frac: Fraction of samples spent on the pilot, in ``[0, 1]``.
+        key: JAX PRNG key for the pilot draws (default ``PRNGKey(0)``).
 
     Returns:
-        Tuple ``(diag, M, q)``: the length-N complex oracle diagonal, the total
-        sample budget, and the support-restricted importance weights ``q``.
+        ``(diag, M, known)``: the expected diagonal given the pilot outcome,
+        the total sample count, and a mask of the inputs seen in the pilot.
     """
-    N = int(truth_table.shape[0])
+    if not 0.0 <= pilot_frac <= 1.0:
+        raise ValueError("pilot_frac must lie in [0, 1]")
     if key is None:
         key = random.PRNGKey(0)
+    total = int(unit_num_samples)
+    num_pilot = int(pilot_frac * total)
+    num_main = total - num_pilot
 
-    M_pilot = int(float(pilot_frac) * unit_num_samples)
-    M_main = max(unit_num_samples - M_pilot, 1)
+    f = truth_table.astype(real_dtype)
+    dim = f.shape[0]
+    drawn = random.randint(key, (num_pilot,), 0, dim)
+    known = jnp.zeros((dim,), dtype=bool).at[drawn].set(True)
 
-    f = truth_table.astype(jnp.float64)
-    K_true = float(jnp.sum(f))
-
-    uniform_q = jnp.ones((N,), dtype=jnp.float64) / jnp.float64(N)
-
-    if M_pilot == 0 or K_true == 0.0 or K_true == float(N):
-        diag, _ = q_oracle_sketch_boolean(truth_table, unit_num_samples)
-        return diag, int(unit_num_samples), uniform_q
-
-    q = f / jnp.float64(K_true)
-    phase_step = jnp.float64(jnp.pi) * jnp.float64(K_true) / jnp.float64(M_main)
-    inner = q * jnp.expm1(jnp.complex128(1j) * phase_step * f)
-    log_term = jnp.log1p(inner)
-    diag = jnp.exp(jnp.float64(M_main) * log_term)
-
-    return diag, int(unit_num_samples), q
+    exact = jnp.exp(1j * jnp.pi * f)
+    if num_main == 0:
+        return jnp.where(known, exact, 1.0 + 0.0j), total, known
+    sketched, _ = q_oracle_sketch_boolean(truth_table, num_main)
+    return jnp.where(known, exact, sketched), total, known
 
 
 # ---------------------------------------------------------------------------
@@ -179,32 +221,82 @@ def q_oracle_sketch_matrix_index(
     scale: float = DEFAULT_CONFIG.sign_rescale,
     angle_set: jax.Array | None = None,
 ) -> tuple[jax.Array, int]:
-    """Sparse row/column index oracle with rank register via exact CDF sign."""
-    prob_matrix = matrix if axis == 0 else matrix.T
-    num_rows, orig_num_cols = prob_matrix.shape
-    row_counts = jnp.sum((prob_matrix != 0).astype(real_dtype), axis=1)
-    # Use the true max per-row support so output rank dimension matches the
-    # sparse structure (and test expectations) instead of always using num_cols.
-    sparsity = int(jnp.max(row_counts).item())
-    sparsity = max(sparsity, 1)
+    """Block encoding of the sparse row or column index oracle.
 
-    indicator = (prob_matrix != 0).astype(real_dtype)
-    row_counts_safe = jnp.where(row_counts == 0, 1.0, row_counts)
-    prob_norm = indicator / row_counts_safe[:, None]
-    cdf = jnp.cumsum(prob_norm, axis=1)
+    Maps ``|i>|k>|0> -> |i>|k>|j(i, k)>``, where ``j(i, k)`` is the position of
+    the ``k``-th nonzero in row ``i`` (``axis=0``) or column ``i`` (``axis=1``).
+    The rank register ``|k>`` is kept. Uses 2 ancilla qubits; the index register
+    is padded to a power of two for the binary search.
 
-    k_indices = jnp.arange(sparsity, dtype=real_dtype)
-    thresholds = (k_indices[None, :] + 0.5) / row_counts_safe[:, None]
+    The construction is the original authors': sketch a phase proportional to
+    the number of nonzeros before position ``l``, threshold it with a QSVT sign
+    polynomial, and use the resulting comparison oracle in a binary search.
 
-    sign_grid = jnp.where(
-        cdf[:, None, :] >= thresholds[:, :, None],
-        jnp.ones((), dtype=real_dtype),
-        -jnp.ones((), dtype=real_dtype),
+    Args:
+        matrix: Array of shape ``(num_rows, num_cols)``.
+        unit_num_samples: Samples per sketched gate.
+        axis: ``0`` for the row index oracle, ``1`` for the column index oracle.
+        degree: Odd degree of the sign polynomial.
+        scale: Target magnitude of the sign function.
+        angle_set: Precomputed QSVT angles; computed here if ``None``.
+
+    Returns:
+        ``(oracle, num_samples)``. The oracle has shape
+        ``(num_rows, sparsity, num_cols)`` for ``axis=0`` and
+        ``(num_cols, sparsity, num_rows)`` for ``axis=1``.
+    """
+    from qos.qsvt.angles import get_qsvt_angles_sign
+    from qos.qsvt.transform import apply_qsvt_diag
+
+    support = (matrix != 0) if axis == 0 else (matrix != 0).T
+    num_rows, orig_num_cols = support.shape
+    bitlength_col = max(int(jnp.ceil(jnp.log2(orig_num_cols))), 1)
+    num_cols = 2**bitlength_col
+    sparsity = max(int(jnp.max(jnp.count_nonzero(support, axis=1))), 1)
+    nnz = max(int(jnp.count_nonzero(support)), 1)
+
+    # 1. Counter phase pi/(2s+1) * (#{nonzeros before l in row i} - k + 1/2).
+    #    Only the counting part needs data; the k part is a fixed gate.
+    t = jnp.pi * nnz / (2 * sparsity + 1)
+    k_phase_scale = jnp.pi / (2 * sparsity + 1)
+    prob = support.astype(real_dtype) / nnz
+    prob = jnp.pad(prob, ((0, 0), (0, num_cols - orig_num_cols)))
+    prob = jnp.cumsum(prob, axis=1) - prob
+    log_diag = unit_num_samples * jnp.log1p(prob * jnp.expm1(1j * t / unit_num_samples))
+    k_indices = jnp.arange(sparsity, dtype=int_dtype) + 1
+    log_diag = log_diag[:, None, :] - 1j * (k_indices[None, :, None] - 0.5) * k_phase_scale
+    diag = jnp.exp(log_diag).reshape(num_rows * sparsity * num_cols)
+
+    # 2. Linear combination of unitaries: phase -> sine.
+    sin = (diag - jnp.conj(diag)) / (2j)
+    cos = (diag + jnp.conj(diag)) / 2
+    block_encoding = jnp.stack(
+        [jnp.stack([sin, cos], axis=0), jnp.stack([cos, -sin], axis=0)], axis=0
     )
 
-    sentinel_col = jnp.full((num_rows, sparsity, 1), -1.0, dtype=real_dtype)
-    sign_with_sentinel = jnp.concatenate([sentinel_col, sign_grid], axis=-1)
-    delta = sign_with_sentinel[:, :, 1:] - sign_with_sentinel[:, :, :-1]
+    # 3. Sign function: phase oracle for 1[count(i, l) < k].
+    if angle_set is None:
+        threshold = float(jnp.pi / (4 * sparsity + 2)) * DEFAULT_CONFIG.sign_threshold_factor
+        angle_set, scale = get_qsvt_angles_sign(degree=degree, threshold=threshold, rescale=scale)
+        angle_set = angle_set.astype(real_dtype)
+    block_encoding = apply_qsvt_diag(block_encoding, num_ancilla=1, angle_set=angle_set)
+    phase_oracle = jnp.real(block_encoding[0, 0]).reshape(num_rows, sparsity, num_cols)
 
-    total_samples = int(unit_num_samples * degree * 2)
-    return delta, total_samples
+    # 4. Phase oracle -> XOR oracle.
+    hadamard = jnp.array([[1, 1], [1, -1]], dtype=real_dtype) / jnp.sqrt(2)
+    controlled = jnp.stack([jnp.ones_like(phase_oracle), phase_oracle], axis=-1)
+    xor_oracle = jnp.einsum("am,ijkm,mn->ijkan", hadamard, controlled, hadamard)
+
+    # 5. Binary search for the k-th nonzero, most significant bit first.
+    state = jnp.zeros((num_cols, 2), dtype=real_dtype).at[0, 0].set(1.0)
+    state = jnp.tile(state[None, None, :, :], (num_rows, sparsity, 1, 1))
+    full = (num_rows, sparsity, num_cols, 2)
+    for bit in range(bitlength_col - 1, -1, -1):
+        split = (num_rows, sparsity, 1 << (bitlength_col - bit - 1), 2, 1 << bit, 2)
+        state = state.reshape(split)[:, :, :, ::-1].reshape(full)
+        state = jnp.einsum("ijkan,ijkn->ijka", xor_oracle, state)
+        state = state.reshape(split)[:, :, :, ::-1]
+        state = state.transpose(0, 1, 2, 5, 4, 3).reshape(full)
+
+    total_samples = int(unit_num_samples) * int(angle_set.shape[0] - 1) * bitlength_col
+    return state[:, :, :orig_num_cols, 0], total_samples

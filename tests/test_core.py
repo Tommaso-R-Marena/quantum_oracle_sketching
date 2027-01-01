@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import jax
 import jax.numpy as jnp
 import pytest
 from jax import random
 
-from qos.config import complex_dtype, int_dtype, real_dtype
+from qos.config import int_dtype, real_dtype
 from qos.core.oracle_sketch import (
     q_oracle_sketch_boolean,
     q_oracle_sketch_matrix_element,
@@ -17,10 +16,7 @@ from qos.core.oracle_sketch import (
 from qos.core.state_sketch import q_state_sketch, q_state_sketch_flat
 from qos.utils.numerical import (
     block_encoding_from_sparse_oracles,
-    is_hermitian,
-    is_unitary,
     random_sparse_matrix,
-    random_sparse_matrix_given_row_sparsity,
 )
 
 
@@ -150,9 +146,6 @@ class TestFullBlockEncoding:
         num_samples = 10_000_000
         A = random_sparse_matrix(key, (dim1, dim2), nnz)
         A = A / jnp.linalg.norm(A, ord=2)
-
-        row_sparsity = int(jnp.max(jnp.count_nonzero(A, axis=1)))
-        col_sparsity = int(jnp.max(jnp.count_nonzero(A, axis=0)))
 
         element_oracle, _ = q_oracle_sketch_matrix_element(A, num_samples)
         row_index_oracle, _ = q_oracle_sketch_matrix_row_index(A, num_samples)

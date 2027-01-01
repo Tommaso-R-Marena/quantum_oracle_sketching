@@ -1,6 +1,10 @@
-"""Kernel-vs-linear interferometric benchmark.
+# Copyright 2026 Tommaso R. Marena
+# SPDX-License-Identifier: Apache-2.0
+"""Quantum-kernel classifier on sketched states against a linear classifier.
 
-# Copyright (c) 2026 Tommaso R. Marena. MIT License.
+A small synthetic test of whether sketched states carry usable features. It is
+not evidence of an advantage: the task is linear, and the linear classifier is
+normally the better of the two.
 """
 
 from __future__ import annotations
@@ -10,70 +14,58 @@ from pathlib import Path
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 import pandas as pd
 from matplotlib import pyplot as plt
 from sklearn.datasets import make_classification
 from sklearn.model_selection import KFold
 
-from qos.core.state_sketch import (
-    fit_kernel_svm_from_states,
-    q_interferometric_kernel_shadow,
-    q_state_sketch_flat,
-)
+from qos.core.state_sketch import fit_kernel_svm_from_states, q_state_sketch_flat
 
 __all__ = ["run_kernel_benchmark", "run_kernel_vs_linear_benchmark", "main"]
 
 
 def run_kernel_vs_linear_benchmark(
-    dataset_name: str,
     n_samples_list: list[int],
     dim: int,
+    samples_per_state: int | None = None,
 ) -> pd.DataFrame:
-    """Compare QOS interferometric kernel SVM vs. linear classifier.
+    """Cross-validated accuracy of both classifiers on synthetic data.
 
     Args:
-        dataset_name: Ignored (kept for API compatibility); always uses
-            a synthetic make_classification dataset.
-        n_samples_list: Training set sizes to evaluate.
-        dim: Feature dimension (number of flat ±1 features).
+        n_samples_list: Numbers of data points.
+        dim: Number of +1/-1 features.
+        samples_per_state: Samples per sketched state. Default ``100 * dim``.
 
     Returns:
-        DataFrame with columns: n_train, kernel_acc, linear_acc,
-        kernel_memory, linear_memory.
+        Columns ``n_train, kernel_acc, linear_acc, kernel_memory,
+        linear_memory``. The last two count the stored training states and the
+        stored weights.
     """
-    del dataset_name
-    x, y = make_classification(
+    budget = 100 * dim if samples_per_state is None else samples_per_state
+    features, labels = make_classification(
         n_samples=max(n_samples_list) * 2,
         n_features=dim,
         n_informative=min(8, dim),
         random_state=0,
     )
-    y = 2 * y - 1
-    x = jnp.array(jnp.where(x >= 0, 1.0, -1.0))
-    y = jnp.array(y)
+    x = jnp.where(jnp.asarray(features) >= 0, 1.0, -1.0)
+    y = jnp.asarray(2 * labels - 1)
+    states = jax.vmap(lambda v: q_state_sketch_flat(v, budget)[0])(x)
+    folds = KFold(n_splits=5, shuffle=True, random_state=0)
     rows = []
-    kf = KFold(n_splits=5, shuffle=True, random_state=0)
     for n_train in n_samples_list:
         acc_k, acc_l = [], []
-        xsub, ysub = x[:n_train], y[:n_train]
-        for train_idx, test_idx in kf.split(xsub):
-            xtr, xte = xsub[train_idx], xsub[test_idx]
-            ytr, yte = ysub[train_idx], ysub[test_idx]
-            tr_states = jax.vmap(lambda v: q_state_sketch_flat(v, 256)[0])(xtr)
-            te_states = jax.vmap(lambda v: q_state_sketch_flat(v, 256)[0])(xte)
-            alpha = fit_kernel_svm_from_states(tr_states, ytr)
-            pred_k = jnp.array([
-                q_interferometric_kernel_shadow(tr_states, ytr, alpha, s)
-                for s in te_states
-            ])
-            acc_k.append(float(jnp.mean((pred_k == yte).astype(jnp.float32))))
-            w = jnp.linalg.lstsq(xtr, ytr, rcond=None)[0]
-            pred_l = jnp.where(xte @ w >= 0, 1, -1)
-            acc_l.append(float(jnp.mean((pred_l == yte).astype(jnp.float32))))
+        for train, test in folds.split(np.arange(n_train)):
+            alpha = fit_kernel_svm_from_states(states[train], y[train])
+            overlap = jnp.abs(states[test].conj() @ states[train].T) ** 2
+            acc_k.append(float(jnp.mean(jnp.where(overlap @ alpha >= 0, 1, -1) == y[test])))
+            w = jnp.linalg.lstsq(x[train], y[train], rcond=None)[0]
+            acc_l.append(float(jnp.mean(jnp.where(x[test] @ w >= 0, 1, -1) == y[test])))
         rows.append({
             "n_train": n_train,
-            "kernel_acc": float(jnp.mean(jnp.array(acc_k))),
-            "linear_acc": float(jnp.mean(jnp.array(acc_l))),
+            "kernel_acc": float(np.mean(acc_k)),
+            "linear_acc": float(np.mean(acc_l)),
             "kernel_memory": n_train,
             "linear_memory": dim,
         })
@@ -87,7 +79,7 @@ def run_kernel_benchmark(
     n_samples_list: list[int] | None = None,
     save: bool = True,
 ) -> dict[str, object]:
-    """High-level entry point for Appendix C Kernel Shadow benchmark.
+    """Run the comparison for one feature dimension.
 
     Runs ``run_kernel_vs_linear_benchmark`` and optionally saves a plot
     and CSV to ``output_dir``.
@@ -120,7 +112,7 @@ def run_kernel_benchmark(
     if save:
         out.mkdir(parents=True, exist_ok=True)
 
-    df = run_kernel_vs_linear_benchmark("synthetic", n_samples_list, dim)
+    df = run_kernel_vs_linear_benchmark(n_samples_list, dim)
 
     summary = (
         df.groupby("n_train")[["kernel_acc", "linear_acc"]]
@@ -131,11 +123,11 @@ def run_kernel_benchmark(
     if save:
         df.to_csv(out / "kernel_vs_linear_accuracy.csv", index=False)
         fig, ax = plt.subplots(figsize=(7, 4))
-        ax.plot(df["n_train"], df["kernel_acc"], marker="o", label="QOS kernel")
+        ax.plot(df["n_train"], df["kernel_acc"], marker="o", label="Kernel on sketched states")
         ax.plot(df["n_train"], df["linear_acc"], marker="s", label="Linear")
-        ax.set_xlabel("Training set size")
+        ax.set_xlabel("Data points (5-fold cross-validation)")
         ax.set_ylabel("Accuracy")
-        ax.set_title(f"Interferometric Kernel Shadow vs. Linear  (dim={dim})")
+        ax.set_title(f"Quantum kernel against linear classifier, {dim} features")
         ax.legend()
         fig.tight_layout()
         fig.savefig(out / "kernel_vs_linear_accuracy.pdf")
@@ -152,7 +144,7 @@ def run_kernel_benchmark(
 
 
 def main() -> None:
-    """CLI entry point: run the kernel-shadow benchmark and write results."""
+    """Command line entry point."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--dim", type=int, default=64)
     parser.add_argument("--num-trials", type=int, default=1)

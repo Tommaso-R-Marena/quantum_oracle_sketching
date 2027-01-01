@@ -1,34 +1,29 @@
-"""Marena 2026 novel theoretical extensions to Quantum Oracle Sketching.
+# Copyright 2026 Tommaso R. Marena
+# SPDX-License-Identifier: Apache-2.0
+"""Structured oracles and readout on top of quantum oracle sketching.
 
-Public API:
-    HierarchicalOracleSketch    -- Q^{2-1/k} sample complexity (Contribution 2)
-    InterferometricClassicalShadow -- first open-source interferometric shadow (Contribution 4)
-    VariationalWarmstart        -- Fourier-sparse variational oracle (Contribution 3)
-
-Example::
-
-    from qos.theory import HierarchicalOracleSketch, VariationalWarmstart
-
-    sketch = HierarchicalOracleSketch.from_truth_table(
-        truth_table, num_levels=3, total_queries=16, seed=0
-    )
-    diag, stats = sketch.build()
-
-    vw = VariationalWarmstart(
-        truth_table, num_fourier_modes=32, learning_rate=0.02, num_steps=100
-    )
-    vw.fit(unit_num_samples=2000)
-    diag = vw.predict()
+``sample_bounds``
+    What sparsity does and does not buy, with an honest simulation.
+``partitioned_sketch``
+    Splitting an oracle into blocks; a negative result.
+``walsh_learning``
+    Classical recovery of Walsh-sparse functions from the same samples.
+``interferometric_shadow``
+    The readout of Lemma F.16 in Zhao et al. (arXiv:2604.07639).
 """
 
 from __future__ import annotations
 
-from qos.theory.hierarchical_sketch import HierarchicalOracleSketch
 from qos.theory.interferometric_shadow import InterferometricClassicalShadow
-from qos.theory.variational_warmstart import VariationalWarmstart
+from qos.theory.partitioned_sketch import partitioned_bound, partitioned_channel
+from qos.theory.sample_bounds import simulate_strategies, strategy_costs
+from qos.theory.walsh_learning import WalshSparseLearner
 
 __all__ = [
-    "HierarchicalOracleSketch",
     "InterferometricClassicalShadow",
-    "VariationalWarmstart",
+    "WalshSparseLearner",
+    "partitioned_bound",
+    "partitioned_channel",
+    "simulate_strategies",
+    "strategy_costs",
 ]

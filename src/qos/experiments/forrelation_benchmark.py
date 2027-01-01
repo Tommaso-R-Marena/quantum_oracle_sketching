@@ -1,7 +1,6 @@
-"""k-Forrelation benchmark experiments.
-
-# Copyright (c) 2026 Tommaso R. Marena. MIT License.
-"""
+# Copyright 2026 Tommaso R. Marena
+# SPDX-License-Identifier: Apache-2.0
+"""k-Forrelation with sketched oracles: error against samples per oracle."""
 
 from __future__ import annotations
 
@@ -9,15 +8,14 @@ import argparse
 from pathlib import Path
 
 import jax
-import jax.numpy as jnp
+import numpy as np
 import pandas as pd
 from matplotlib import pyplot as plt
 
 from qos.core.oracle_sketch import q_oracle_sketch_boolean
 from qos.data.generation import k_forrelation_data
-from qos.utils.numerical import unnormalized_hadamard_transform
 
-__all__ = ["run_forrelation_benchmark", "run_k_forrelation_sweep", "main"]
+__all__ = ["main", "run_forrelation_benchmark", "run_k_forrelation_sweep"]
 
 
 def run_k_forrelation_sweep(
@@ -25,48 +23,47 @@ def run_k_forrelation_sweep(
     k_values: list[int],
     num_samples_list: list[int],
     num_trials: int,
+    seed: int = 0,
 ) -> pd.DataFrame:
-    """Sweep over (n, k, M) configurations for the k-Forrelation problem.
+    """Error of the ``k``-query algorithm when every oracle is sketched.
+
+    Each instance is forrelated (``Phi`` near 0.8). Every one of its ``k``
+    functions gets its own sketch with ``M`` samples, so the run uses ``k M``
+    samples in total.
 
     Args:
-        n_values: Log2 of oracle dimension, e.g. [8, 10].
-        k_values: Number of Forrelation levels, e.g. [2, 3, 4].
-        num_samples_list: Sample budgets M to evaluate.
-        num_trials: Independent trials per configuration.
+        n_values: Numbers of bits; the oracles have dimension ``2^n``.
+        k_values: Numbers of functions.
+        num_samples_list: Samples ``M`` per oracle.
+        num_trials: Random instances per configuration.
+        seed: Seed for the instances.
 
     Returns:
-        DataFrame with columns: n, k, M, qos_error, classical_complexity_bound.
+        Columns ``n, k, M, phi_mean, qos_error, qos_error_std``, where the error
+        is ``|Phi_sketched - Phi|``.
     """
-    rows: list[dict[str, float]] = []
-    key = jax.random.PRNGKey(0)
+    rows = []
     for n in n_values:
-        dim = 2**n
         for k in k_values:
-            generator = k_forrelation_data(n=n, k=k, key=key)
+            generator = k_forrelation_data(n=n, k=k)
+            keys = jax.random.split(jax.random.PRNGKey(seed), num_trials)
+            instances = [generator.sample_forrelated_functions(key) for key in keys]
+            exact = np.array([generator.compute_exact_forrelation(fs) for fs in instances])
             for m in num_samples_list:
-                errs = []
-                for _ in range(num_trials):
-                    key, *subs = jax.random.split(key, k + 2)
-                    funcs = [
-                        jax.random.choice(subs[i], jnp.array([-1.0, 1.0]), shape=(dim,))
-                        for i in range(k)
-                    ]
-                    exact = generator.compute_exact_forrelation(funcs)
-                    hadamard = unnormalized_hadamard_transform(n)
-                    state = funcs[-1].astype(jnp.float32)
-                    for fi in reversed(funcs[:-1]):
-                        state = (hadamard @ state) / generator.dim
-                        state = fi.astype(jnp.float32) * state
-                    truth = ((1.0 - jnp.sign(state)) / 2.0).astype(jnp.int32)
-                    diag, _ = q_oracle_sketch_boolean(truth, m)
-                    est = generator.quantum_query_algorithm(diag)
-                    errs.append(abs(est - exact))
+                estimates = [
+                    generator.quantum_query_algorithm(
+                        [q_oracle_sketch_boolean((1 - f) / 2, m)[0] for f in fs]
+                    )
+                    for fs in instances
+                ]
+                errors = np.abs(np.array(estimates) - exact)
                 rows.append({
                     "n": n,
                     "k": k,
                     "M": m,
-                    "qos_error": float(jnp.mean(jnp.array(errs))),
-                    "classical_complexity_bound": generator.classical_streaming_complexity(0.1),
+                    "phi_mean": float(exact.mean()),
+                    "qos_error": float(errors.mean()),
+                    "qos_error_std": float(errors.std()),
                 })
     return pd.DataFrame(rows)
 
@@ -79,64 +76,41 @@ def run_forrelation_benchmark(
     num_samples_list: list[int] | None = None,
     save: bool = True,
 ) -> dict[str, object]:
-    """High-level entry point for Appendix B k-Forrelation lower-bound benchmark.
-
-    Calls ``run_k_forrelation_sweep`` over a default grid of k values and
-    sample budgets, optionally saves a plot and CSV, and returns a results
-    dictionary for inline notebook display.
+    """Sweep ``k`` and ``M`` at one dimension.
 
     Args:
-        dim: Oracle dimension (power of 2, e.g. 256 or 1024).
-        num_trials: Independent trials per (n, k, M) cell.
-        output_dir: Directory for saved artefacts (created if absent).
-        k_values: Forrelation levels to sweep.  Defaults to ``[2, 3, 4]``.
-        num_samples_list: Sample budgets.  Defaults to ``[64, 128, 256, 512, 1024]``.
-        save: Whether to save CSV and plot.  Set False in unit tests.
+        dim: Oracle dimension (power of two).
+        num_trials: Random instances per configuration.
+        output_dir: Where the CSV and the plot go.
+        k_values: Numbers of functions. Default ``[2, 3, 4]``.
+        num_samples_list: Samples per oracle. Default ``N`` times 10 to 10000.
+        save: Write ``forrelation_k_sweep.csv`` and ``forrelation_k_sweep.pdf``.
 
     Returns:
-        Dictionary with keys:
-
-        - ``dataframe``:         full ``pd.DataFrame`` of raw results.
-        - ``summary``:           per-(k, M) mean error table.
-        - ``k_values``:          list of k values swept.
-        - ``num_samples_list``:  list of M values swept.
-        - ``dim``:               oracle dimension used.
-        - ``num_trials``:        trials per cell.
-        - ``output_dir``:        resolved output directory (str).
+        Dictionary with ``dataframe`` and the settings that were used.
     """
+    n = dim.bit_length() - 1
+    if dim < 2 or 2**n != dim:
+        raise ValueError(f"dim={dim} is not a power of 2.")
     if k_values is None:
         k_values = [2, 3, 4]
     if num_samples_list is None:
-        num_samples_list = [64, 128, 256, 512, 1024]
-
-    # dim must be a power of 2; derive n = log2(dim).
-    n = int(round(jnp.log2(float(dim)).item()))
-    if 2**n != dim:
-        raise ValueError(f"dim={dim} is not a power of 2.")
-
+        num_samples_list = [c * dim for c in (10, 30, 100, 300, 1000, 3000, 10_000)]
     out = Path(output_dir)
-    if save:
-        out.mkdir(parents=True, exist_ok=True)
 
     df = run_k_forrelation_sweep([n], k_values, num_samples_list, num_trials)
 
-    summary = (
-        df.groupby(["k", "M"])[["qos_error", "classical_complexity_bound"]]
-        .agg(["mean", "std"])
-        .reset_index()
-    )
-
     if save:
+        out.mkdir(parents=True, exist_ok=True)
         df.to_csv(out / "forrelation_k_sweep.csv", index=False)
         fig, ax = plt.subplots(figsize=(7, 4))
         for k_val, g in df.groupby("k"):
-            s = g.groupby("M", as_index=False)["qos_error"].mean()
-            ax.plot(s["M"], s["qos_error"], marker="o", label=f"k={k_val}")
+            ax.plot(g["M"], g["qos_error"], marker="o", label=f"k = {k_val}")
         ax.set_xscale("log")
         ax.set_yscale("log")
-        ax.set_xlabel("M (samples)")
-        ax.set_ylabel("QOS error")
-        ax.set_title(f"k-Forrelation lower-bound benchmark  (dim={dim})")
+        ax.set_xlabel("Samples per oracle M")
+        ax.set_ylabel("Error in the forrelation value")
+        ax.set_title(f"k-Forrelation with sketched oracles, N = {dim}")
         ax.legend()
         fig.tight_layout()
         fig.savefig(out / "forrelation_k_sweep.pdf")
@@ -144,7 +118,6 @@ def run_forrelation_benchmark(
 
     return {
         "dataframe": df,
-        "summary": summary,
         "k_values": k_values,
         "num_samples_list": num_samples_list,
         "dim": dim,
@@ -154,17 +127,16 @@ def run_forrelation_benchmark(
 
 
 def main() -> None:
-    """CLI entry point: run the k-Forrelation benchmark and write results."""
-    parser = argparse.ArgumentParser()
+    """Command line entry point."""
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dim", type=int, default=256)
     parser.add_argument("--num-trials", type=int, default=3)
     parser.add_argument("--output-dir", type=str, default="./results/")
     args = parser.parse_args()
-    run_forrelation_benchmark(
-        dim=args.dim,
-        num_trials=args.num_trials,
-        output_dir=args.output_dir,
+    result = run_forrelation_benchmark(
+        dim=args.dim, num_trials=args.num_trials, output_dir=args.output_dir
     )
+    print(result["dataframe"])
 
 
 if __name__ == "__main__":
