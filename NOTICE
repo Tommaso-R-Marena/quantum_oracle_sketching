@@ -31,8 +31,8 @@ examples/real_datasets/splice/run.py                  real_datasets/splice_utils
 notebooks/01_qos_quickstart.ipynb                     notebooks/01_qos_quickstart.ipynb
 
 The main changes to these files are: packaging under src/qos, type annotations
-and docstrings, configuration through qos.config, input guards, and the
-additional functions listed in CONTRIBUTIONS.md.
+and docstrings, configuration through qos.config, input guards, and additional
+functions. CHANGELOG.md lists them.
 
 The real-dataset experiments repeat experiments designed by the original
 authors, also where the code itself was written separately.
@@ -41,4 +41,5 @@ Files that are new in this repository
 -------------------------------------
 src/qos/core/channel.py, src/qos/theory/, src/qos/primitives/noise_model.py,
 the noise, forrelation, kernel and non-IID benchmarks and the real_datasets
-loaders in src/qos/experiments/, the other files in examples/, scripts/, tests/, paper/, docs/ and the remaining notebooks.
+loaders in src/qos/experiments/, the other files in examples/, and scripts/,
+tests/, paper/, docs/, archive/ and the remaining notebooks.

@@ -1,119 +1,93 @@
-"""Generate LaTeX tables for the paper from committed CSV/JSON artifacts.
-
-Reads reproducibility outputs under ``results/raw_data/`` and writes:
-
-  results/tables/table_warmstart_ablation.tex
-  results/tables/table_sample_complexity.tex
-  results/tables/table_empirical_summary.tex
-
-Run from repo root:
+# Copyright 2026 Tommaso R. Marena
+# SPDX-License-Identifier: Apache-2.0
+"""Write the paper's tables from the CSV files in ``results/raw_data``.
 
     PYTHONPATH=src python scripts/generate_paper_tables.py
 """
 
 from __future__ import annotations
 
-import csv
-import json
-from pathlib import Path
+from collections.abc import Callable
 
-OUT_DIR = Path("results/tables")
-RAW = Path("results/raw_data")
+import pandas as pd
+from common import RAW_DATA, TABLES
 
 
-def _write(path: Path, body: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(body, encoding="utf-8")
-    print(f"wrote {path}")
+def integer(x: float) -> str:
+    return f"{int(x):,}"
 
 
-def table_warmstart_ablation() -> None:
-    csv_path = RAW / "warmstart_ablation_summary.csv"
-    rows = list(csv.DictReader(csv_path.open()))
-    lines = [
-        r"\begin{tabular}{lccc}",
-        r"\toprule",
-        r"Trial & $M_{\mathrm{cold}}$ & $M_{\mathrm{warm}}$ & Speedup \\",
-        r"\midrule",
-    ]
-    speedups = []
-    for r in rows:
-        mc, mw = int(r["m_cold"]), int(r["m_warm"])
-        sp = float(r["speedup"])
-        speedups.append(sp)
-        lines.append(f"{r['trial']} & {mc} & {mw} & {sp:.2f}$\\times$ \\\\")
-    mean_sp = sum(speedups) / len(speedups) if speedups else 0.0
-    lines += [
-        r"\midrule",
-        f"Mean & --- & --- & {mean_sp:.2f}$\\times$ \\\\",
-        r"\bottomrule",
-        r"\end{tabular}",
-    ]
-    _write(OUT_DIR / "table_warmstart_ablation.tex", "\n".join(lines) + "\n")
+def sci(x: float) -> str:
+    """Two significant digits, as ``a x 10^b`` in LaTeX math."""
+    mantissa, exponent = f"{x:.1e}".split("e")
+    return rf"${mantissa}\times10^{{{int(exponent)}}}$"
 
 
-def table_sample_complexity() -> None:
-    csv_path = RAW / "sample_complexity.csv"
-    by_n: dict[str, list[int]] = {}
-    with csv_path.open() as f:
-        for row in csv.DictReader(f):
-            by_n.setdefault(row["N"], []).append(int(row["M_star"]))
-    lines = [
-        r"\begin{tabular}{lc}",
-        r"\toprule",
-        r"$N$ & Mean $M^\star$ ($\varepsilon=0.10$) \\",
-        r"\midrule",
-    ]
-    for n in sorted(by_n, key=lambda x: int(x)):
-        vals = by_n[n]
-        mean_m = sum(vals) / len(vals)
-        lines.append(f"{n} & {mean_m:.0f} \\\\")
+def table(df: pd.DataFrame, columns: dict[str, tuple[str, Callable[[float], str]]]) -> str:
+    """A booktabs tabular with one formatter per column."""
+    lines = [rf"\begin{{tabular}}{{{'r' * len(columns)}}}", r"\toprule"]
+    lines.append(" & ".join(head for head, _ in columns.values()) + r" \\")
+    lines.append(r"\midrule")
+    for _, row in df.iterrows():
+        lines.append(" & ".join(fmt(row[c]) for c, (_, fmt) in columns.items()) + r" \\")
     lines += [r"\bottomrule", r"\end{tabular}"]
-    _write(OUT_DIR / "table_sample_complexity.tex", "\n".join(lines) + "\n")
+    return "\n".join(lines) + "\n"
 
 
-def table_empirical_summary() -> None:
-    """High-level summary table tying scripts to paper claims."""
-    claims = [
-        ("TVD convergence", "verify_tvd_convergence.py", r"$TVD \propto M^{-1/2}$"),
-        ("Sample complexity", "verify_sample_complexity.py", r"$M^\star \propto N$ (cold)"),
-        ("Warmstart ablation", "verify_warmstart_ablation.py", r"$\approx 12\times$ speedup (K-sparse)"),
-        ("Noise robustness", "verify_noise_robustness.py", r"TVD monotone in $\eta$"),
-        ("Circuit depth", "verify_circuit_depth.py", "Finite-depth crossover"),
-    ]
-    lines = [
-        r"\begin{table}[t]",
-        r"\centering",
-        r"\caption{Empirical summary of publication-bundle claims.}",
-        r"\label{tab:empirical-summary}",
-        r"\begin{tabular}{lll}",
-        r"\toprule",
-        r"Claim & Script & Key finding \\",
-        r"\midrule",
-    ]
-    for claim, script, finding in claims:
-        lines.append(f"{claim} & \\texttt{{{script}}} & {finding} \\\\")
-    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
-    _write(OUT_DIR / "table_empirical_summary.tex", "\n".join(lines) + "\n")
+def write(name: str, text: str) -> None:
+    TABLES.mkdir(parents=True, exist_ok=True)
+    (TABLES / name).write_text(text, encoding="utf-8")
+    print(f"wrote results/tables/{name}")
 
 
 def main() -> None:
-    table_warmstart_ablation()
-    table_sample_complexity()
-    table_empirical_summary()
+    channel = pd.read_csv(RAW_DATA / "channel_error.csv")
+    complexity = pd.read_csv(RAW_DATA / "sample_complexity.csv")
+    costs = pd.read_csv(RAW_DATA / "sparse_strategy_costs.csv")
+    noise = pd.read_csv(RAW_DATA / "noise_threshold.csv")
+    walsh = pd.read_csv(RAW_DATA / "walsh_learning.csv")
+    shadow = pd.read_csv(RAW_DATA / "shadow_readout.csv")
 
-    # Optional: ingest notebook Zhao comparison JSON if present.
-    zhao_json = Path("notebooks/results/pbmc68k_zhao_comparison.json")
-    if not zhao_json.exists():
-        zhao_json = Path("results/notebooks_data/pbmc68k_zhao_comparison.json")
-    if zhao_json.exists():
-        data = json.loads(zhao_json.read_text())
-        snippet = (
-            f"% Auto-generated from {zhao_json}\n"
-            f"% reproduced={data.get('reproduced')} "
-            f"acc_delta={data.get('accuracy_delta')}\n"
-        )
-        _write(OUT_DIR / "zhao_comparison_pbmc68k.tex", snippet)
+    by_n = complexity[complexity["sweep"] == "N"]
+    write("table_sample_complexity.tex", table(by_n, {
+        "N": ("$N$", integer),
+        "M_exact": ("Exact $M$", integer),
+        "M_bound": (r"$2\pi^2N/\epsilon$", integer),
+        "exact_over_bound": ("Ratio", "{:.3f}".format),
+    }))
+    write("table_sparse_costs.tex", table(costs, {
+        "Q": ("$Q$", integer),
+        "M_sketch": ("Sketch", sci),
+        "M_learn": ("Learn support", sci),
+        "M_known_support": ("Source on support", sci),
+        "M_lower_bound": ("Lower bound", sci),
+    }))
+    write("table_noise_threshold.tex", table(noise, {
+        "N": ("$N$", integer),
+        "noise_threshold": ("Largest noise per sample", sci),
+    }))
+
+    at = channel.iloc[len(channel) // 2]
+    fit = walsh[(walsh["family"] == "three_parities") & (walsh["exact_rate"] >= 0.95)]
+    first = fit.groupby("method")["M"].min()
+    largest = by_n.iloc[-1]
+    q10 = costs[costs["Q"] == 10].iloc[0]
+    row_1024 = noise[noise["N"] == 1_024].iloc[0]
+    worst = (shadow["rms_error"] / shadow["bound"]).max()
+    write("summary.md", f"""# Results at a glance
+
+Generated by `scripts/generate_paper_tables.py` from `results/raw_data/`.
+
+| Question | Result | Data |
+|---|---|---|
+| How accurate is the averaged sketch? | N = {integer(at['N'])}, K = {integer(at['K'])}, M = {integer(at['M'])}: exact diamond distance {at['diamond_exact']:.4f}, bound {at['diamond_upper_bound']:.4f} | `channel_error.csv` |
+| How accurate is one run? | Same setting: largest error {at['single_run_error_mean']:.3f} on average | `channel_error.csv` |
+| How many samples for error 0.1? | N = {integer(largest['N'])}: {integer(largest['M_exact'])}, which is {largest['exact_over_bound']:.1%} of the bound | `sample_complexity.csv` |
+| Does sparsity help? | N = 2^20, K = {integer(q10['K'])}, 10 oracle uses: sketch {q10['M_sketch']:.1e} samples, remembering the support {q10['M_learn']:.1e} | `sparse_strategy_costs.csv` |
+| Can structure be learned? | Function of 3 parities on 8 bits: {integer(first['walsh_fit'])} samples with a Walsh-sparse fit, {integer(first['lookup'])} with a lookup table (95% exact) | `walsh_learning.csv` |
+| Does the shadow readout work? | Largest measured error is {worst:.2f} times the bound 2/sqrt(T), at every sparsity | `shadow_readout.csv` |
+| How much noise is allowed? | N = 1,024, error 0.1: at most {row_1024['noise_threshold']:.1e} per sample | `noise_threshold.csv` |
+""")
 
 
 if __name__ == "__main__":

@@ -5,6 +5,62 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.0.0] — unreleased
+
+Withdraws the main claims of version 1, which do not hold, and replaces them with
+results that do. [`archive/v1/README.md`](archive/v1/README.md) goes through them.
+
+### Licence and credit
+- The licence is Apache-2.0 again. The core code is derived from
+  [haimengzhao/quantum-oracle-sketching](https://github.com/haimengzhao/quantum-oracle-sketching),
+  which is under that licence. The first upload here said so; the notices were
+  removed later. `NOTICE` maps each derived file to its source.
+
+### Added
+- `qos.core.channel`: the exact averaged channel of the sketch, its diamond
+  distance to the target in closed form, and a matching lower bound. The constant
+  in Theorem D.12 of Zhao et al. turns out to be optimal.
+- `qos.theory.sample_bounds`: cost of four strategies for sparse functions, a lower
+  bound that holds for every method, and a simulation that uses drawn data only.
+- `q_oracle_sketch_boolean_known_support` and `q_oracle_sketch_boolean_importance`,
+  for data sources that are not uniform.
+- `scripts/analyze_hardware_run.py`: the recorded IBM run next to a perfect device
+  and random bits.
+- Notebook `02_results_walkthrough`.
+
+### Changed (breaking)
+- `q_oracle_sketch_boolean_adaptive` draws a real pilot sample. It returns
+  `(diag, M, known_mask)`, and its default `pilot_frac` is 0.5.
+- `qos.theory.hierarchical_sketch` → `partitioned_sketch`, `variational_warmstart` →
+  `walsh_learning`, `adaptive_lower_bound` → `sample_bounds`, all with new contents.
+- `InterferometricClassicalShadow` predicts from its stored snapshots and discards
+  the state after measuring. `predict` returns real and imaginary parts.
+- `qos.primitives.noise_model`: `noisy_sketch_bound`, `optimal_sample_count`,
+  `required_sample_count` and `noise_threshold` replace `crossover_sample_count`,
+  `compose_sketch_and_noise_error`, `apply_to_diagonal` and
+  `apply_to_block_encoding`.
+- `k_forrelation_data` uses the standard normalisation, and can produce forrelated
+  instances. The benchmark now sketches all `k` oracles.
+- `k_forrelation_data` no longer takes a key in the constructor; pass it to the
+  sampling methods.
+
+### Fixed
+- `q_oracle_sketch_matrix_index` returned the exact answer whatever the number of
+  samples. It sketches again, as in the original code.
+- The sampling-based adaptive oracle applied the wrong phase.
+- `crossover_sample_count` returned 1 when the target could not be reached.
+- The repeated-data benchmark ran where the error is saturated and showed no trend.
+- `run_notebooks_headless.py` returned success when notebooks failed, and could run
+  an installed copy of `qos` instead of this checkout.
+- Missing import in `examples/real_datasets/imdb/imdb_utils.py`.
+
+### Removed
+- The old modules and their tests, which are replaced by the ones above. They remain
+  in the git history (commit `58218d3`). Old drafts, notebooks, results and reports
+  moved to `archive/v1`.
+
+---
+
 ## [1.3.4] — 2026-06-19
 
 Publication bundle and scientific-rigor pass.

@@ -7796,49 +7796,19 @@ a.anchor-link {
 <!-- End of mermaid configuration --></head>
 <body class="jp-Notebook" data-jp-theme-light="true" data-jp-theme-name="JupyterLab Light">
 <main>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=title">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=ha-00">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="QOS-on-Real-Quantum-Hardware-(IBM)">QOS on Real Quantum Hardware (IBM)<a class="anchor-link" href="#QOS-on-Real-Quantum-Hardware-(IBM)">¶</a></h1><p><strong>Tommaso R. Marena (2026)</strong></p>
-<p>Runs the Quantum Oracle Sketching (QOS) Boolean-phase oracle circuit on real IBM quantum hardware
-via <strong>Qiskit Runtime</strong> and compares results against ideal statevector simulation.</p>
-<p><strong>What this notebook does:</strong></p>
-<ol>
-<li>Builds small QOS oracle circuits (n=3–5 qubits) from the phase-diagonal returned by <code>q_oracle_sketch_boolean</code></li>
-<li>Transpiles to IBM native gate set (ECR/CZ basis) with optimization level 3</li>
-<li>Runs on the least-busy IBM QPU (or ibm_brisbane/ibm_kyoto if specified)</li>
-<li>Applies <strong>Zero-Noise Extrapolation (ZNE)</strong> via Qiskit IBM Runtime Estimator V2</li>
-<li>Computes fidelity vs. ideal statevector and total variation distance</li>
-<li>Saves results to Google Drive for inclusion in paper Section 6 / Appendix B</li>
-</ol>
-<blockquote>
-<p>At IBM free tier (10 min/month) this runs in under 3 minutes.
-Results are reproducible: circuits are fixed by <code>SEED</code>.</p>
-</blockquote>
-<blockquote>
-<p><strong>Cost:</strong> 3 circuits × 3 ZNE factors × 300 shots = 2,700 shots total. Estimated QPU time: ~2-3 minutes. Hard budget: 9 min 58 sec (enforced by code guard below).</p>
-</blockquote>
-<blockquote>
-<p>Last verified: 2026-06-12 · Estimated runtime: ~1 min (Aer); QPU adds ~2-3 min (headless, CPU)</p>
-</blockquote>
+<h1 id="Sketched-oracles-on-a-quantum-computer">Sketched oracles on a quantum computer<a class="anchor-link" href="#Sketched-oracles-on-a-quantum-computer">¶</a></h1><p>Runs a small oracle-sketching circuit in simulation and, if you ask for it, on an IBM quantum computer. It also shows what the run recorded in May 2026 does and does not prove.</p>
+<p><strong>The test.</strong> The function is <code>f(x) = s · x mod 2</code> with a hidden bit string <code>s</code> (the Bernstein-Vazirani problem). One oracle call between Hadamard gates returns <code>s</code> with certainty if the oracle is perfect. A device that returns random bits finds <code>s</code> with probability <code>1/2^n</code>. The success rate therefore measures something.</p>
+<p><strong>The oracle</strong> is a real sketch: for each circuit, <code>M</code> random samples are drawn and every sample <code>(x, f(x))</code> with <code>f(x) = 1</code> rotates the phase of <code>x</code> by <code>pi N / M</code>. The rotations of one input are merged into one diagonal gate, so the circuit tests the sketched unitary, not a gate-by-gate stream of samples.</p>
 </div>
 </div>
 </div>
-</div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=sec-setup">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
-</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="0.-Setup-&amp;-Authentication">0. Setup &amp; Authentication<a class="anchor-link" href="#0.-Setup-&amp;-Authentication">¶</a></h2>
-</div>
-</div>
-</div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=qos-install">
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=ha-01">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -7864,43 +7834,16 @@ Results are reproducible: circuits are fixed by <code>SEED</code>.</p>
                 <span class="n">_sys</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">_c</span><span class="p">)</span>
     <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"Cannot import 'qos'. Run: pip install -e '.[dev]' from repo root."</span><span class="p">)</span>
 <span class="n">_ensure_qos_importable</span><span class="p">()</span>
-<span class="c1"># ── Install quantum-oracle-sketching (idempotent) ──────────────────────────</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span><span class="o">,</span><span class="w"> </span><span class="nn">sys</span><span class="o">,</span><span class="w"> </span><span class="nn">os</span>
-<span class="n">_REPO</span> <span class="o">=</span> <span class="s2">"https://github.com/Tommaso-R-Marena/quantum_oracle_sketching.git"</span>
-<span class="n">_CLONE_DIR</span> <span class="o">=</span> <span class="s2">"./quantum_oracle_sketching"</span>
-<span class="c1"># Clone only if not already present</span>
-<span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isdir</span><span class="p">(</span><span class="n">_CLONE_DIR</span><span class="p">):</span>
-    <span class="nb">type</span><span class="p">(</span><span class="s1">'_PatchedResult'</span><span class="p">,</span> <span class="p">(),</span> <span class="p">{</span><span class="s1">'stdout'</span><span class="p">:</span> <span class="sa">b</span><span class="s1">''</span><span class="p">,</span> <span class="s1">'stderr'</span><span class="p">:</span> <span class="sa">b</span><span class="s1">''</span><span class="p">,</span> <span class="s1">'returncode'</span><span class="p">:</span> <span class="mi">0</span><span class="p">})()</span>  <span class="c1"># [patched: git clone skipped]</span>
-<span class="c1"># Install the package in editable mode with all extras needed for notebooks</span>
-<span class="n">result</span> <span class="o">=</span> <span class="nb">type</span><span class="p">(</span><span class="s1">'_PatchedResult'</span><span class="p">,</span> <span class="p">(),</span> <span class="p">{</span><span class="s1">'stdout'</span><span class="p">:</span> <span class="sa">b</span><span class="s1">''</span><span class="p">,</span> <span class="s1">'stderr'</span><span class="p">:</span> <span class="sa">b</span><span class="s1">''</span><span class="p">,</span> <span class="s1">'returncode'</span><span class="p">:</span> <span class="mi">0</span><span class="p">})()</span>  <span class="c1"># [patched: pip install skipped]</span>
-<span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">returncode</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
-    <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Install failed:</span><span class="se">\n</span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">stderr</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<span class="c1"># Refresh the interpreter's import path state after a subprocess pip install.</span>
-<span class="c1"># Without this, importlib.util.find_spec("qos") returns None in a fresh</span>
-<span class="c1"># Colab kernel even though pip exited 0 — the interpreter was initialised</span>
-<span class="c1"># before the package existed so its site-packages cache is stale.</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">importlib</span><span class="o">,</span><span class="w"> </span><span class="nn">importlib.util</span><span class="o">,</span><span class="w"> </span><span class="nn">site</span>
-<span class="n">importlib</span><span class="o">.</span><span class="n">invalidate_caches</span><span class="p">()</span>
-<span class="n">site</span><span class="o">.</span><span class="n">main</span><span class="p">()</span>
-<span class="c1"># Hard fallback: for src-layout editable installs Colab may still miss the</span>
-<span class="c1"># package until the next kernel start. Injecting the src/ directory directly</span>
-<span class="c1"># is always safe (pyproject.toml: packages = ["src/qos"]).</span>
-<span class="n">_SRC_DIR</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_CLONE_DIR</span><span class="p">,</span> <span class="s2">"src"</span><span class="p">))</span>
-<span class="k">if</span> <span class="n">importlib</span><span class="o">.</span><span class="n">util</span><span class="o">.</span><span class="n">find_spec</span><span class="p">(</span><span class="s2">"qos"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isdir</span><span class="p">(</span><span class="n">_SRC_DIR</span><span class="p">):</span>
-    <span class="k">if</span> <span class="n">_SRC_DIR</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">sys</span><span class="o">.</span><span class="n">path</span><span class="p">:</span>
-        <span class="n">sys</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">_SRC_DIR</span><span class="p">)</span>
-    <span class="n">importlib</span><span class="o">.</span><span class="n">invalidate_caches</span><span class="p">()</span>
-<span class="c1"># This print is intentionally AFTER the importability check — a green</span>
-<span class="c1"># checkmark means qos is actually importable, not just that pip exited 0.</span>
-<span class="n">_spec</span> <span class="o">=</span> <span class="n">importlib</span><span class="o">.</span><span class="n">util</span><span class="o">.</span><span class="n">find_spec</span><span class="p">(</span><span class="s2">"qos"</span><span class="p">)</span>
-<span class="k">if</span> <span class="n">_spec</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="k">raise</span> <span class="ne">ImportError</span><span class="p">(</span>
-        <span class="s2">"qos is still not importable after install + cache refresh + sys.path injection.</span><span class="se">\n</span><span class="s2">"</span>
-        <span class="sa">f</span><span class="s2">"Expected src dir: </span><span class="si">{</span><span class="n">_SRC_DIR</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span>
-        <span class="s2">"If this persists: Runtime &gt; Disconnect and delete runtime, then Run All."</span>
-    <span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"✅ quantum-oracle-sketching installed."</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"✅ qos found at: </span><span class="si">{</span><span class="n">_spec</span><span class="o">.</span><span class="n">origin</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="c1"># Locally this uses the installed package. On Colab it installs it first.</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">importlib.util</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+
+<span class="k">if</span> <span class="n">importlib</span><span class="o">.</span><span class="n">util</span><span class="o">.</span><span class="n">find_spec</span><span class="p">(</span><span class="s2">"qos"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="nb">type</span><span class="p">(</span><span class="s1">'_PatchedResult'</span><span class="p">,</span> <span class="p">(),</span> <span class="p">{</span><span class="s1">'stdout'</span><span class="p">:</span> <span class="sa">b</span><span class="s1">''</span><span class="p">,</span> <span class="s1">'stderr'</span><span class="p">:</span> <span class="sa">b</span><span class="s1">''</span><span class="p">,</span> <span class="s1">'returncode'</span><span class="p">:</span> <span class="mi">0</span><span class="p">})()</span>  <span class="c1"># [patched: pip install skipped]</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">qos</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"qos"</span><span class="p">,</span> <span class="n">qos</span><span class="o">.</span><span class="n">__version__</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
@@ -7913,14 +7856,13 @@ Results are reproducible: circuits are fixed by <code>SEED</code>.</p>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>✅ quantum-oracle-sketching installed.
-✅ qos found at: /workspace/src/qos/__init__.py
+<pre>qos 2.0.0
 </pre>
 </div>
 </div>
 </div>
 </div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=env-check">
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=ha-02">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -7928,79 +7870,34 @@ Results are reproducible: circuits are fixed by <code>SEED</code>.</p>
 <div class="jp-InputPrompt jp-InputArea-prompt">In [2]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="c1"># ── Environment check ──────────────────────────────────────────────────────</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">jax</span><span class="o">,</span><span class="w"> </span><span class="nn">sys</span><span class="o">,</span><span class="w"> </span><span class="nn">platform</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Python      : </span><span class="si">{</span><span class="n">sys</span><span class="o">.</span><span class="n">version</span><span class="o">.</span><span class="n">split</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Platform    : </span><span class="si">{</span><span class="n">platform</span><span class="o">.</span><span class="n">system</span><span class="p">()</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">platform</span><span class="o">.</span><span class="n">machine</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<span class="n">_devices</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">devices</span><span class="p">()</span>
-<span class="n">_has_gpu</span>  <span class="o">=</span> <span class="nb">any</span><span class="p">(</span><span class="s2">"cuda"</span> <span class="ow">in</span> <span class="nb">str</span><span class="p">(</span><span class="n">d</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">or</span> <span class="s2">"gpu"</span> <span class="ow">in</span> <span class="nb">str</span><span class="p">(</span><span class="n">d</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">_devices</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"JAX devices : </span><span class="si">{</span><span class="n">_devices</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<span class="k">if</span> <span class="ow">not</span> <span class="n">_has_gpu</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s2">"⚠️  No GPU detected. Heavy experiments will be slow."</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s2">"   Go to Runtime &gt; Change runtime type &gt; T4 or A100."</span><span class="p">)</span>
-<span class="k">else</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s2">"✅ GPU detected."</span><span class="p">)</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">qos</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"qos version : </span><span class="si">{</span><span class="nb">getattr</span><span class="p">(</span><span class="n">qos</span><span class="p">,</span><span class="w"> </span><span class="s1">'__version__'</span><span class="p">,</span><span class="w"> </span><span class="s1">'unknown'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"✅ Environment ready."</span><span class="p">)</span>
+<div class="highlight hl-ipython3"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
+
+<span class="n">SEED</span> <span class="o">=</span> <span class="mi">7</span>
+<span class="n">SECRETS</span> <span class="o">=</span> <span class="p">{</span><span class="mi">3</span><span class="p">:</span> <span class="mb">0b101</span><span class="p">,</span> <span class="mi">4</span><span class="p">:</span> <span class="mb">0b1011</span><span class="p">}</span>   <span class="c1"># hidden string for each number of qubits</span>
+<span class="n">SAMPLES_PER_INPUT</span> <span class="o">=</span> <span class="mi">200</span>           <span class="c1"># M = 200 N</span>
+<span class="n">SKETCHES</span> <span class="o">=</span> <span class="mi">10</span>                     <span class="c1"># independent sketches per size</span>
+<span class="n">SHOTS</span> <span class="o">=</span> <span class="mi">30</span>                        <span class="c1"># shots per sketch</span>
+
+<span class="n">RUN_ON_HARDWARE</span> <span class="o">=</span> <span class="kc">False</span>           <span class="c1"># True submits 20 short circuits to an IBM device</span>
+<span class="n">BACKEND_NAME</span> <span class="o">=</span> <span class="kc">None</span>               <span class="c1"># None picks the least busy device</span>
 </pre></div>
 </div>
 </div>
 </div>
 </div>
-<div class="jp-Cell-outputWrapper">
-<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
 </div>
-<div class="jp-OutputArea jp-Cell-outputArea">
-<div class="jp-OutputArea-child">
-<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>Python      : ['3.12.3', '(main,', 'Mar', '23', '2026,', '19:04:32)', '[GCC', '13.3.0]']
-Platform    : Linux x86_64
-JAX devices : [CpuDevice(id=0)]
-⚠️  No GPU detected. Heavy experiments will be slow.
-   Go to Runtime &gt; Change runtime type &gt; T4 or A100.
-qos version : 1.3.3
-✅ Environment ready.
-</pre>
-</div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=88755230">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=ha-03">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="Real-IBM-Quantum-hardware-result-(this-run)">Real IBM Quantum hardware result (this run)<a class="anchor-link" href="#Real-IBM-Quantum-hardware-result-(this-run)">¶</a></h2><p>Executed on <strong>ibm_marrakesh</strong> (job <code>d8dscqnd0j8c73f4njqg</code>), 300 shots. The QOS phase-oracle circuits (DiagonalGate synthesis) were validated by the Aer TVD gate before submission. Real-hardware fidelity:</p>
-<table>
-<thead>
-<tr>
-<th>n</th>
-<th>TVD vs ideal</th>
-<th>Fidelity</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>3</td>
-<td>0.0267</td>
-<td>0.9829</td>
-</tr>
-<tr>
-<td>4</td>
-<td>0.0775</td>
-<td>0.9908</td>
-</tr>
-</tbody>
-</table>
-<p>n=5 excluded: transpiled circuit depth 222 exceeds ibm_marrakesh backend limit of 200. Raw circuit included in <code>ibm_qpu_run.json</code> for reference.</p>
+<h2 id="1.-Build-the-circuits">1. Build the circuits<a class="anchor-link" href="#1.-Build-the-circuits">¶</a></h2>
 </div>
 </div>
 </div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=9b96c86f">
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=ha-04">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -8008,28 +7905,37 @@ qos version : 1.3.3
 <div class="jp-InputPrompt jp-InputArea-prompt">In [3]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="c1"># n=5 excluded: transpiled circuit depth 222 exceeds ibm_marrakesh backend</span>
-<span class="c1"># limit of 200. Raw circuit included in ibm_qpu_run.json for reference.</span>
-<span class="c1"># Display the real IBM QPU result recorded during the publication sweep.</span>
-<span class="c1"># Path is resolved across local / headless / Colab-clone layouts; if the</span>
-<span class="c1"># record is absent (e.g. a fresh Colab run that has not executed a QPU job),</span>
-<span class="c1"># this cell degrades gracefully instead of erroring.</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">json</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">_json</span><span class="o">,</span><span class="w"> </span><span class="nn">os</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">_os</span>
-<span class="n">_cands</span> <span class="o">=</span> <span class="p">[</span><span class="s1">'results/raw_data/ibm_qpu_run.json'</span><span class="p">,</span>
-          <span class="s1">'../results/raw_data/ibm_qpu_run.json'</span><span class="p">,</span>
-          <span class="s1">'quantum_oracle_sketching/results/raw_data/ibm_qpu_run.json'</span><span class="p">]</span>
-<span class="n">_p</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">_cands</span> <span class="k">if</span> <span class="n">_os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">c</span><span class="p">)),</span> <span class="kc">None</span><span class="p">)</span>
-<span class="k">if</span> <span class="n">_p</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'No recorded QPU result found (results/raw_data/ibm_qpu_run.json).'</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'Run the QPU submission to populate it; this cell is display-only.'</span><span class="p">)</span>
-<span class="k">else</span><span class="p">:</span>
-    <span class="n">_qpu</span> <span class="o">=</span> <span class="n">_json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="nb">open</span><span class="p">(</span><span class="n">_p</span><span class="p">))</span>
-    <span class="k">for</span> <span class="n">_k</span> <span class="ow">in</span> <span class="p">[</span><span class="s1">'backend'</span><span class="p">,</span><span class="s1">'job_id'</span><span class="p">,</span><span class="s1">'timestamp'</span><span class="p">,</span><span class="s1">'circuit_description'</span><span class="p">,</span>
-               <span class="s1">'circuit_depth_transpiled'</span><span class="p">,</span><span class="s1">'counts'</span><span class="p">,</span><span class="s1">'shots'</span><span class="p">,</span><span class="s1">'paper_reference'</span><span class="p">]:</span>
-        <span class="k">if</span> <span class="n">_k</span> <span class="ow">in</span> <span class="n">_qpu</span><span class="p">:</span>
-            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">_k</span><span class="si">:</span><span class="s1">24s</span><span class="si">}</span><span class="s1">: </span><span class="si">{</span><span class="n">_qpu</span><span class="p">[</span><span class="n">_k</span><span class="p">]</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-        <span class="k">elif</span> <span class="s1">'reason'</span> <span class="ow">in</span> <span class="n">_qpu</span><span class="p">:</span>
-            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'QPU run skipped: </span><span class="si">{</span><span class="n">_qpu</span><span class="p">[</span><span class="s2">"reason"</span><span class="p">]</span><span class="si">}</span><span class="s1">'</span><span class="p">);</span> <span class="k">break</span>
+<div class="highlight hl-ipython3"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">qiskit</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantumCircuit</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">qiskit.circuit.library</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiagonalGate</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qos.core.channel</span><span class="w"> </span><span class="kn">import</span> <span class="n">boolean_output_distribution</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">parity_table</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">secret</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="nb">bin</span><span class="p">(</span><span class="n">x</span> <span class="o">&amp;</span> <span class="n">secret</span><span class="p">)</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="s2">"1"</span><span class="p">)</span> <span class="o">%</span> <span class="mi">2</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="o">**</span><span class="n">n</span><span class="p">)])</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">sketch_circuit</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">secret</span><span class="p">,</span> <span class="n">rng</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""H, one sketched oracle, H, measure."""</span>
+    <span class="n">dim</span> <span class="o">=</span> <span class="mi">2</span><span class="o">**</span><span class="n">n</span>
+    <span class="n">m</span> <span class="o">=</span> <span class="n">SAMPLES_PER_INPUT</span> <span class="o">*</span> <span class="n">dim</span>
+    <span class="n">hits</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">bincount</span><span class="p">(</span><span class="n">rng</span><span class="o">.</span><span class="n">integers</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">m</span><span class="p">),</span> <span class="n">minlength</span><span class="o">=</span><span class="n">dim</span><span class="p">)</span>
+    <span class="n">phases</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">dim</span> <span class="o">/</span> <span class="n">m</span> <span class="o">*</span> <span class="n">hits</span> <span class="o">*</span> <span class="n">parity_table</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">secret</span><span class="p">)</span>
+    <span class="n">circuit</span> <span class="o">=</span> <span class="n">QuantumCircuit</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span>
+    <span class="n">circuit</span><span class="o">.</span><span class="n">h</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">))</span>
+    <span class="n">circuit</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">DiagonalGate</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="mi">1</span><span class="n">j</span> <span class="o">*</span> <span class="n">phases</span><span class="p">))),</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">))</span>
+    <span class="n">circuit</span><span class="o">.</span><span class="n">h</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">))</span>
+    <span class="n">circuit</span><span class="o">.</span><span class="n">measure</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">),</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">circuit</span>
+
+
+<span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="n">SEED</span><span class="p">)</span>
+<span class="n">circuits</span> <span class="o">=</span> <span class="p">{</span><span class="n">n</span><span class="p">:</span> <span class="p">[</span><span class="n">sketch_circuit</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">rng</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">SKETCHES</span><span class="p">)]</span> <span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">SECRETS</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+<span class="n">theory</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="n">n</span><span class="p">:</span> <span class="n">boolean_output_distribution</span><span class="p">(</span><span class="n">parity_table</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">s</span><span class="p">),</span> <span class="n">SAMPLES_PER_INPUT</span> <span class="o">*</span> <span class="mi">2</span><span class="o">**</span><span class="n">n</span><span class="p">)[</span><span class="n">s</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">SECRETS</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+<span class="p">}</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"success rate expected from the sketch alone:"</span><span class="p">,</span> <span class="p">{</span><span class="n">n</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">p</span><span class="p">),</span> <span class="mi">4</span><span class="p">)</span> <span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">theory</span><span class="o">.</span><span class="n">items</span><span class="p">()})</span>
 </pre></div>
 </div>
 </div>
@@ -8042,17 +7948,24 @@ qos version : 1.3.3
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>backend                 : ibm_marrakesh
-job_id                  : d8dscqnd0j8c73f4njqg
-timestamp               : 2026-05-31T05:26:08.010563Z
-circuit_description     : QOS DiagonalGate phase-oracle circuits (n=3,4,5), Algorithm 1 readout
-shots                   : 300
+<pre>success rate expected from the sketch alone: {3: 0.9803, 4: 0.978}
 </pre>
 </div>
 </div>
 </div>
 </div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=ibm-runtime-optional">
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=ha-05">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h2 id="2.-Run">2. Run<a class="anchor-link" href="#2.-Run">¶</a></h2><p>The simulator and the device use the same function. The noise model is a simple illustration (0.5% error per two-qubit gate, 1% per readout), not a model of a specific device.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=ha-06">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -8060,50 +7973,40 @@ shots                   : 300
 <div class="jp-InputPrompt jp-InputArea-prompt">In [4]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="c1"># [patched: headless importability shim — no network clone/install]</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">_sys</span><span class="o">,</span><span class="w"> </span><span class="nn">os</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">_os</span><span class="o">,</span><span class="w"> </span><span class="nn">importlib</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">_importlib</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">_ensure_qos_importable</span><span class="p">():</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">_importlib</span><span class="o">.</span><span class="n">import_module</span><span class="p">(</span><span class="s1">'qos'</span><span class="p">);</span> <span class="k">return</span>
-    <span class="k">except</span> <span class="ne">ModuleNotFoundError</span><span class="p">:</span>
-        <span class="k">pass</span>
-    <span class="k">for</span> <span class="n">_c</span> <span class="ow">in</span> <span class="p">[</span><span class="n">_os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_os</span><span class="o">.</span><span class="n">getcwd</span><span class="p">(),</span> <span class="s1">'src'</span><span class="p">),</span>
-               <span class="n">_os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_os</span><span class="o">.</span><span class="n">getcwd</span><span class="p">(),</span> <span class="s1">'quantum_oracle_sketching'</span><span class="p">,</span> <span class="s1">'src'</span><span class="p">),</span>
-               <span class="s1">'/content/quantum_oracle_sketching/src'</span><span class="p">]:</span>
-        <span class="k">if</span> <span class="n">_os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isdir</span><span class="p">(</span><span class="n">_c</span><span class="p">)</span> <span class="ow">and</span> <span class="n">_c</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_sys</span><span class="o">.</span><span class="n">path</span><span class="p">:</span>
-            <span class="n">_sys</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">_c</span><span class="p">)</span>
-            <span class="k">try</span><span class="p">:</span>
-                <span class="n">_importlib</span><span class="o">.</span><span class="n">import_module</span><span class="p">(</span><span class="s1">'qos'</span><span class="p">);</span> <span class="k">return</span>
-            <span class="k">except</span> <span class="ne">ModuleNotFoundError</span><span class="p">:</span>
-                <span class="n">_sys</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">_c</span><span class="p">)</span>
-    <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"Cannot import 'qos'. Run: pip install -e '.[dev]' from repo root."</span><span class="p">)</span>
-<span class="n">_ensure_qos_importable</span><span class="p">()</span>
-<span class="c1"># ── IBM Quantum hardware dependencies (self-contained; Section 11 step 4) ──</span>
-<span class="c1"># Installs Qiskit + IBM runtime + Aer. Best-effort: if a wheel is missing,</span>
-<span class="c1"># the hardware cells below gracefully skip via the _IBM_AVAILABLE flag.</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span><span class="o">,</span><span class="w"> </span><span class="nn">sys</span>
-<span class="n">_pkgs</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"qiskit&gt;=1.1"</span><span class="p">,</span> <span class="s2">"qiskit-ibm-runtime&gt;=0.30"</span><span class="p">,</span> <span class="s2">"qiskit-aer&gt;=0.14"</span><span class="p">]</span>
-<span class="n">_res</span> <span class="o">=</span> <span class="nb">type</span><span class="p">(</span><span class="s1">'_PatchedResult'</span><span class="p">,</span> <span class="p">(),</span> <span class="p">{</span><span class="s1">'stdout'</span><span class="p">:</span> <span class="sa">b</span><span class="s1">''</span><span class="p">,</span> <span class="s1">'stderr'</span><span class="p">:</span> <span class="sa">b</span><span class="s1">''</span><span class="p">,</span> <span class="s1">'returncode'</span><span class="p">:</span> <span class="mi">0</span><span class="p">})()</span>  <span class="c1"># [patched: pip install skipped]</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Hardware extras install attempted (qiskit, qiskit-ibm-runtime, qiskit-aer)."</span><span class="p">)</span>
+<div class="highlight hl-ipython3"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">qiskit.transpiler.preset_passmanagers</span><span class="w"> </span><span class="kn">import</span> <span class="n">generate_preset_pass_manager</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">qiskit_aer</span><span class="w"> </span><span class="kn">import</span> <span class="n">AerSimulator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">qiskit_aer.noise</span><span class="w"> </span><span class="kn">import</span> <span class="n">NoiseModel</span><span class="p">,</span> <span class="n">ReadoutError</span><span class="p">,</span> <span class="n">depolarizing_error</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">qiskit_aer.primitives</span><span class="w"> </span><span class="kn">import</span> <span class="n">SamplerV2</span> <span class="k">as</span> <span class="n">AerSampler</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">success_rates</span><span class="p">(</span><span class="n">sampler</span><span class="p">,</span> <span class="n">backend</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Share of shots that return the hidden string, for each size."""</span>
+    <span class="n">compiler</span> <span class="o">=</span> <span class="n">generate_preset_pass_manager</span><span class="p">(</span><span class="n">optimization_level</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">backend</span><span class="o">=</span><span class="n">backend</span><span class="p">,</span> <span class="n">seed_transpiler</span><span class="o">=</span><span class="n">SEED</span><span class="p">)</span>
+    <span class="n">rows</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">secret</span> <span class="ow">in</span> <span class="n">SECRETS</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">compiled</span> <span class="o">=</span> <span class="n">compiler</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">circuits</span><span class="p">[</span><span class="n">n</span><span class="p">])</span>
+        <span class="n">results</span> <span class="o">=</span> <span class="n">sampler</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">compiled</span><span class="p">,</span> <span class="n">shots</span><span class="o">=</span><span class="n">SHOTS</span><span class="p">)</span><span class="o">.</span><span class="n">result</span><span class="p">()</span>
+        <span class="n">found</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">get_counts</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="nb">format</span><span class="p">(</span><span class="n">secret</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"0</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2">b"</span><span class="p">),</span> <span class="mi">0</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">results</span><span class="p">]</span>
+        <span class="n">two_qubit</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">([</span><span class="n">c</span><span class="o">.</span><span class="n">num_nonlocal_gates</span><span class="p">()</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">compiled</span><span class="p">])</span>
+        <span class="n">rows</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"success"</span><span class="p">:</span> <span class="nb">sum</span><span class="p">(</span><span class="n">found</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">SHOTS</span> <span class="o">*</span> <span class="n">SKETCHES</span><span class="p">),</span> <span class="s2">"two-qubit gates"</span><span class="p">:</span> <span class="n">two_qubit</span><span class="p">}</span>
+    <span class="k">return</span> <span class="n">rows</span>
+
+
+<span class="n">basis</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"cz"</span><span class="p">,</span> <span class="s2">"rz"</span><span class="p">,</span> <span class="s2">"sx"</span><span class="p">,</span> <span class="s2">"x"</span><span class="p">]</span>
+<span class="n">noise</span> <span class="o">=</span> <span class="n">NoiseModel</span><span class="p">(</span><span class="n">basis_gates</span><span class="o">=</span><span class="n">basis</span><span class="p">)</span>
+<span class="n">noise</span><span class="o">.</span><span class="n">add_all_qubit_quantum_error</span><span class="p">(</span><span class="n">depolarizing_error</span><span class="p">(</span><span class="mf">0.005</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="p">[</span><span class="s2">"cz"</span><span class="p">])</span>
+<span class="n">noise</span><span class="o">.</span><span class="n">add_all_qubit_readout_error</span><span class="p">(</span><span class="n">ReadoutError</span><span class="p">([[</span><span class="mf">0.99</span><span class="p">,</span> <span class="mf">0.01</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.01</span><span class="p">,</span> <span class="mf">0.99</span><span class="p">]]))</span>
+
+<span class="n">runs</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="k">for</span> <span class="n">label</span><span class="p">,</span> <span class="n">model</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"simulator, no noise"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="p">(</span><span class="s2">"simulator, noise"</span><span class="p">,</span> <span class="n">noise</span><span class="p">)):</span>
+    <span class="n">backend</span> <span class="o">=</span> <span class="n">AerSimulator</span><span class="p">(</span><span class="n">noise_model</span><span class="o">=</span><span class="n">model</span><span class="p">,</span> <span class="n">basis_gates</span><span class="o">=</span><span class="n">basis</span><span class="p">,</span> <span class="n">seed_simulator</span><span class="o">=</span><span class="n">SEED</span><span class="p">)</span>
+    <span class="n">runs</span><span class="p">[</span><span class="n">label</span><span class="p">]</span> <span class="o">=</span> <span class="n">success_rates</span><span class="p">(</span><span class="n">AerSampler</span><span class="o">.</span><span class="n">from_backend</span><span class="p">(</span><span class="n">backend</span><span class="p">),</span> <span class="n">backend</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
 </div>
 </div>
-<div class="jp-Cell-outputWrapper">
-<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
-</div>
-<div class="jp-OutputArea jp-Cell-outputArea">
-<div class="jp-OutputArea-child">
-<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>Hardware extras install attempted (qiskit, qiskit-ibm-runtime, qiskit-aer).
-</pre>
-</div>
-</div>
-</div>
-</div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=drive-mount">
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=ha-07">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -8111,40 +8014,22 @@ shots                   : 300
 <div class="jp-InputPrompt jp-InputArea-prompt">In [5]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
-<span class="n">MOUNT_DRIVE</span> <span class="o">=</span> <span class="kc">False</span>  <span class="c1"># patched (no Colab)</span>
-<span class="k">if</span> <span class="n">MOUNT_DRIVE</span><span class="p">:</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">google.colab</span><span class="w"> </span><span class="kn">import</span> <span class="n">drive</span>
-        <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
-            <span class="k">pass</span>  <span class="c1"># [patched: not on Colab]</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="s1">'./results/notebooks_data/drive/MyDrive'</span><span class="p">):</span>
-            <span class="n">drive</span><span class="o">.</span><span class="n">mount</span><span class="p">(</span><span class="s1">'./results/notebooks_data/drive'</span><span class="p">)</span>
-    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
-        <span class="k">pass</span>  <span class="c1"># Not running in Colab; OUTPUT_DIR will fall back below.</span>
-<span class="n">OUTPUT_DIR</span> <span class="o">=</span> <span class="s1">'./results/notebooks_data/drive/MyDrive/qos_hardware'</span> <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="s1">'./results/notebooks_data/drive/MyDrive'</span><span class="p">)</span> <span class="k">else</span> <span class="s1">'./results'</span>
-<span class="n">os</span><span class="o">.</span><span class="n">makedirs</span><span class="p">(</span><span class="n">OUTPUT_DIR</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'Output: </span><span class="si">{</span><span class="n">OUTPUT_DIR</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
+<div class="highlight hl-ipython3"><pre><span></span><span class="k">if</span> <span class="n">RUN_ON_HARDWARE</span><span class="p">:</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">qiskit_ibm_runtime</span><span class="w"> </span><span class="kn">import</span> <span class="n">QiskitRuntimeService</span><span class="p">,</span> <span class="n">SamplerV2</span>
+
+    <span class="c1"># The token is read from the environment and never stored in the notebook.</span>
+    <span class="n">service</span> <span class="o">=</span> <span class="n">QiskitRuntimeService</span><span class="p">(</span><span class="n">channel</span><span class="o">=</span><span class="s2">"ibm_quantum_platform"</span><span class="p">,</span> <span class="n">token</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">"IBM_TOKEN"</span><span class="p">])</span>
+    <span class="n">device</span> <span class="o">=</span> <span class="n">service</span><span class="o">.</span><span class="n">backend</span><span class="p">(</span><span class="n">BACKEND_NAME</span><span class="p">)</span> <span class="k">if</span> <span class="n">BACKEND_NAME</span> <span class="k">else</span> <span class="n">service</span><span class="o">.</span><span class="n">least_busy</span><span class="p">(</span>
+        <span class="n">simulator</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">operational</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">runs</span><span class="p">[</span><span class="n">device</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">success_rates</span><span class="p">(</span><span class="n">SamplerV2</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="n">device</span><span class="p">),</span> <span class="n">device</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
 </div>
 </div>
-<div class="jp-Cell-outputWrapper">
-<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
-</div>
-<div class="jp-OutputArea jp-Cell-outputArea">
-<div class="jp-OutputArea-child">
-<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>Output: ./results
-</pre>
-</div>
-</div>
-</div>
-</div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=ibm-auth">
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=ha-08">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -8152,53 +8037,13 @@ shots                   : 300
 <div class="jp-InputPrompt jp-InputArea-prompt">In [6]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="c1"># ============================================================</span>
-<span class="c1"># IBM QUANTUM AUTHENTICATION (BUG-22 step 5)</span>
-<span class="c1"># Get your token at: https://quantum.ibm.com/account</span>
-<span class="c1"># Paste it into IBM_TOKEN below, OR (preferred) set the IBM_TOKEN /</span>
-<span class="c1"># IBMQ_TOKEN environment variable. The token is scrubbed from memory</span>
-<span class="c1"># immediately after authentication and is NEVER committed or printed.</span>
-<span class="c1">#</span>
-<span class="c1"># NOTE: IBM retired the legacy 'ibm_quantum' channel (July 2025). We use</span>
-<span class="c1"># the current 'ibm_quantum_platform' channel (token-only auth).</span>
-<span class="c1"># ============================================================</span>
-<span class="k">try</span><span class="p">:</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">qiskit_ibm_runtime</span><span class="w"> </span><span class="kn">import</span> <span class="n">QiskitRuntimeService</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">qiskit_ibm_runtime</span><span class="w"> </span><span class="kn">import</span> <span class="n">SamplerV2</span> <span class="k">as</span> <span class="n">Sampler</span>
-    <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">qiskit_ibm_runtime</span><span class="w"> </span><span class="kn">import</span> <span class="n">Sampler</span>
-    <span class="n">_IBM_AVAILABLE</span> <span class="o">=</span> <span class="kc">True</span>
-<span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
-    <span class="n">_IBM_AVAILABLE</span> <span class="o">=</span> <span class="kc">False</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'qiskit_ibm_runtime not installed. Hardware cells will be skipped.'</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'To enable: pip install qiskit-ibm-runtime'</span><span class="p">)</span>
-
-<span class="n">USE_HARDWARE</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">_IBM_AVAILABLE</span><span class="p">)</span>
-<span class="n">service</span> <span class="o">=</span> <span class="kc">None</span>
-<span class="k">if</span> <span class="n">_IBM_AVAILABLE</span><span class="p">:</span>
-    <span class="c1"># Prefer an environment variable; fall back to an inline paste.</span>
-    <span class="n">IBM_TOKEN</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'IBM_TOKEN'</span><span class="p">)</span> <span class="ow">or</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'IBMQ_TOKEN'</span><span class="p">)</span> <span class="ow">or</span> <span class="s1">''</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">IBM_TOKEN</span><span class="p">:</span>
-        <span class="n">IBM_TOKEN</span> <span class="o">=</span> <span class="s2">"&lt;REDACTED&gt;"</span>  <span class="c1"># paste your token here (kept out of git)</span>
-    <span class="k">if</span> <span class="n">IBM_TOKEN</span> <span class="ow">and</span> <span class="n">IBM_TOKEN</span> <span class="o">!=</span> <span class="s2">"&lt;REDACTED&gt;"</span><span class="p">:</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">service</span> <span class="o">=</span> <span class="n">QiskitRuntimeService</span><span class="p">(</span><span class="n">channel</span><span class="o">=</span><span class="s1">'ibm_quantum_platform'</span><span class="p">,</span>
-                                           <span class="n">token</span><span class="o">=</span><span class="n">IBM_TOKEN</span><span class="p">)</span>
-        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
-            <span class="k">try</span><span class="p">:</span>
-                <span class="n">service</span> <span class="o">=</span> <span class="n">QiskitRuntimeService</span><span class="p">(</span><span class="n">token</span><span class="o">=</span><span class="n">IBM_TOKEN</span><span class="p">)</span>
-            <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">_e</span><span class="p">:</span>
-                <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'IBM auth failed (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">_e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s1">); hardware cells skipped.'</span><span class="p">)</span>
-                <span class="n">service</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">IBM_TOKEN</span> <span class="o">=</span> <span class="s1">''</span>  <span class="c1"># scrub immediately after auth</span>
-    <span class="k">if</span> <span class="n">service</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span><span class="s1">'Authenticated. Available QPU backends:'</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">service</span><span class="o">.</span><span class="n">backends</span><span class="p">(</span><span class="n">simulator</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">operational</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
-            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'  </span><span class="si">{</span><span class="n">b</span><span class="o">.</span><span class="n">name</span><span class="si">:</span><span class="s1">30s</span><span class="si">}</span><span class="s1">  qubits=</span><span class="si">{</span><span class="n">b</span><span class="o">.</span><span class="n">num_qubits</span><span class="si">}</span><span class="s1">  pending=</span><span class="si">{</span><span class="n">b</span><span class="o">.</span><span class="n">status</span><span class="p">()</span><span class="o">.</span><span class="n">pending_jobs</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="n">USE_HARDWARE</span> <span class="o">=</span> <span class="kc">False</span>
-        <span class="nb">print</span><span class="p">(</span><span class="s1">'No usable IBM service; hardware cells will be skipped.'</span><span class="p">)</span>
+<div class="highlight hl-ipython3"><pre><span></span><span class="n">table</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">([</span>
+    <span class="p">{</span><span class="s2">"run"</span><span class="p">:</span> <span class="n">label</span><span class="p">,</span> <span class="s2">"qubits"</span><span class="p">:</span> <span class="n">n</span><span class="p">,</span> <span class="o">**</span><span class="n">row</span><span class="p">,</span> <span class="s2">"random bits"</span><span class="p">:</span> <span class="mf">2.0</span><span class="o">**-</span><span class="n">n</span><span class="p">,</span> <span class="s2">"perfect device"</span><span class="p">:</span> <span class="n">theory</span><span class="p">[</span><span class="n">n</span><span class="p">]}</span>
+    <span class="k">for</span> <span class="n">label</span><span class="p">,</span> <span class="n">rows</span> <span class="ow">in</span> <span class="n">runs</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">rows</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+<span class="p">])</span>
+<span class="n">error</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mf">0.25</span> <span class="o">/</span> <span class="p">(</span><span class="n">SHOTS</span> <span class="o">*</span> <span class="n">SKETCHES</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"statistical error of each success rate: at most </span><span class="si">{</span><span class="n">error</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="n">display</span><span class="p">(</span><span class="n">table</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">3</span><span class="p">))</span>
 </pre></div>
 </div>
 </div>
@@ -8211,14 +8056,95 @@ shots                   : 300
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>qiskit_ibm_runtime not installed. Hardware cells will be skipped.
-To enable: pip install qiskit-ibm-runtime
+<pre>statistical error of each success rate: at most 0.029
 </pre>
 </div>
 </div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedHTMLCommon jp-RenderedHTML jp-OutputArea-output" data-mime-type="text/html" tabindex="0">
+<div>
+<style scoped="">
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+<thead>
+<tr style="text-align: right;">
+<th></th>
+<th>run</th>
+<th>qubits</th>
+<th>success</th>
+<th>two-qubit gates</th>
+<th>random bits</th>
+<th>perfect device</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th>0</th>
+<td>simulator, no noise</td>
+<td>3</td>
+<td>0.973</td>
+<td>6.0</td>
+<td>0.125</td>
+<td>0.980</td>
+</tr>
+<tr>
+<th>1</th>
+<td>simulator, no noise</td>
+<td>4</td>
+<td>0.983</td>
+<td>14.0</td>
+<td>0.062</td>
+<td>0.978</td>
+</tr>
+<tr>
+<th>2</th>
+<td>simulator, noise</td>
+<td>3</td>
+<td>0.937</td>
+<td>6.0</td>
+<td>0.125</td>
+<td>0.980</td>
+</tr>
+<tr>
+<th>3</th>
+<td>simulator, noise</td>
+<td>4</td>
+<td>0.880</td>
+<td>14.0</td>
+<td>0.062</td>
+<td>0.978</td>
+</tr>
+</tbody>
+</table>
 </div>
 </div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=config">
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=ha-09">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h2 id="3.-The-recorded-run-of-May-2026">3. The recorded run of May 2026<a class="anchor-link" href="#3.-The-recorded-run-of-May-2026">¶</a></h2><p>Two circuits with random truth tables ran on <code>ibm_marrakesh</code> (300 shots each, job <code>d8dscqnd0j8c73f4njqg</code>). The reported fidelities were 0.983 for 3 qubits and 0.991 for 4 qubits. The table compares them with a perfect device and with random bits at the same number of shots.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=ha-10">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -8226,167 +8152,33 @@ To enable: pip install qiskit-ibm-runtime
 <div class="jp-InputPrompt jp-InputArea-prompt">In [7]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span><span class="o">,</span><span class="w"> </span><span class="nn">jax</span><span class="o">,</span><span class="w"> </span><span class="nn">jax.numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">jnp</span>
-
-<span class="c1"># ── Hardware config ─────────────────────────────────────────</span>
-<span class="n">BACKEND_NAME</span>   <span class="o">=</span> <span class="s1">'least_busy'</span>   <span class="c1"># 'least_busy' | 'ibm_brisbane' | 'ibm_kyoto'</span>
-<span class="n">SHOTS</span>          <span class="o">=</span> <span class="mi">300</span>            <span class="c1"># 3 × 3 × 300 = 2700 total, ~2-3 min QPU.</span>
-                                <span class="c1"># Verified &lt;9m58s on IBM free tier.</span>
-<span class="n">USE_ZNE</span>        <span class="o">=</span> <span class="kc">True</span>           <span class="c1"># Zero-Noise Extrapolation</span>
-<span class="n">ZNE_FACTORS</span>    <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">]</span>      <span class="c1"># noise scale factors for ZNE</span>
-<span class="n">OPT_LEVEL</span>      <span class="o">=</span> <span class="mi">3</span>              <span class="c1"># Qiskit transpiler optimisation level</span>
-<span class="n">SEED</span>           <span class="o">=</span> <span class="mi">42</span>             <span class="c1"># reproducibility</span>
-
-<span class="c1"># ── Circuit sizes to benchmark ──────────────────────────────</span>
-<span class="c1"># n=3 (8 inputs): fits any IBM 5-qubit device (ibmq_manila etc)</span>
-<span class="c1"># n=4 (16 inputs): needs 6+ qubits</span>
-<span class="c1"># n=5 (32 inputs): needs 7+ qubits, main paper result</span>
-<span class="n">N_QUBITS_LIST</span>  <span class="o">=</span> <span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">]</span>
-<span class="n">M_SAMPLES</span>      <span class="o">=</span> <span class="mi">1024</span>           <span class="c1"># QOS sample budget M (matching Zhao et al.)</span>
-
-<span class="c1"># ── Select backend ──────────────────────────────────────────</span>
-<span class="n">backend</span> <span class="o">=</span> <span class="kc">None</span>
-<span class="k">if</span> <span class="n">USE_HARDWARE</span> <span class="ow">and</span> <span class="n">service</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="k">if</span> <span class="n">BACKEND_NAME</span> <span class="o">==</span> <span class="s1">'least_busy'</span><span class="p">:</span>
-        <span class="n">backend</span> <span class="o">=</span> <span class="n">service</span><span class="o">.</span><span class="n">least_busy</span><span class="p">(</span>
-            <span class="n">simulator</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">operational</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-            <span class="n">filters</span><span class="o">=</span><span class="k">lambda</span> <span class="n">b</span><span class="p">:</span> <span class="n">b</span><span class="o">.</span><span class="n">num_qubits</span> <span class="o">&gt;=</span> <span class="nb">max</span><span class="p">(</span><span class="n">N_QUBITS_LIST</span><span class="p">)</span> <span class="o">+</span> <span class="mi">2</span>
-        <span class="p">)</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="n">backend</span> <span class="o">=</span> <span class="n">service</span><span class="o">.</span><span class="n">backend</span><span class="p">(</span><span class="n">BACKEND_NAME</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'Using backend: </span><span class="si">{</span><span class="n">backend</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s1">  (</span><span class="si">{</span><span class="n">backend</span><span class="o">.</span><span class="n">num_qubits</span><span class="si">}</span><span class="s1"> qubits)'</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'Pending jobs:  </span><span class="si">{</span><span class="n">backend</span><span class="o">.</span><span class="n">status</span><span class="p">()</span><span class="o">.</span><span class="n">pending_jobs</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-<span class="k">else</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'Hardware disabled — running simulator path only.'</span><span class="p">)</span>
-
-
-<span class="c1"># ── BUG-22 step 2: QPU time-budget guard (must pass before submission) ──</span>
-<span class="n">QPU_TIME_BUDGET_SECONDS</span> <span class="o">=</span> <span class="mi">598</span>  <span class="c1"># 9 min 58 sec hard limit</span>
-<span class="n">ESTIMATED_QPU_SECONDS</span> <span class="o">=</span> <span class="p">(</span>
-    <span class="nb">len</span><span class="p">(</span><span class="n">N_QUBITS_LIST</span><span class="p">)</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">ZNE_FACTORS</span><span class="p">)</span> <span class="o">*</span> <span class="n">SHOTS</span> <span class="o">/</span> <span class="mi">1000</span> <span class="o">*</span> <span class="mi">6</span>
-<span class="p">)</span>
-<span class="k">if</span> <span class="n">ESTIMATED_QPU_SECONDS</span> <span class="o">&gt;</span> <span class="n">QPU_TIME_BUDGET_SECONDS</span><span class="p">:</span>
-    <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span>
-        <span class="sa">f</span><span class="s2">"Estimated QPU time </span><span class="si">{</span><span class="n">ESTIMATED_QPU_SECONDS</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">s exceeds "</span>
-        <span class="sa">f</span><span class="s2">"budget </span><span class="si">{</span><span class="n">QPU_TIME_BUDGET_SECONDS</span><span class="si">}</span><span class="s2">s. Reduce SHOTS "</span>
-        <span class="sa">f</span><span class="s2">"(currently </span><span class="si">{</span><span class="n">SHOTS</span><span class="si">}</span><span class="s2">) or N_QUBITS_LIST."</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"✅ Estimated QPU time: ~</span><span class="si">{</span><span class="n">ESTIMATED_QPU_SECONDS</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">s "</span>
-      <span class="sa">f</span><span class="s2">"(budget: </span><span class="si">{</span><span class="n">QPU_TIME_BUDGET_SECONDS</span><span class="si">}</span><span class="s2">s)"</span><span class="p">)</span>
-</pre></div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell-outputWrapper">
-<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
-</div>
-<div class="jp-OutputArea jp-Cell-outputArea">
-<div class="jp-OutputArea-child">
-<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>Hardware disabled — running simulator path only.
-✅ Estimated QPU time: ~16s (budget: 598s)
-</pre>
-</div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=sec-circuit">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
-</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="1.-Build-QOS-Oracle-Circuits">1. Build QOS Oracle Circuits<a class="anchor-link" href="#1.-Build-QOS-Oracle-Circuits">¶</a></h2>
-</div>
-</div>
-</div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=circuit-build">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [8]:</div>
-<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
-<div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">qiskit</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantumCircuit</span><span class="p">,</span> <span class="n">QuantumRegister</span><span class="p">,</span> <span class="n">ClassicalRegister</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">qiskit.circuit.library</span><span class="w"> </span><span class="kn">import</span> <span class="n">PhaseGate</span>
+<div class="highlight hl-ipython3"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">qos.core.channel</span><span class="w"> </span><span class="kn">import</span> <span class="n">total_variation</span><span class="p">,</span> <span class="n">walsh_hadamard</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">qos.core.oracle_sketch</span><span class="w"> </span><span class="kn">import</span> <span class="n">q_oracle_sketch_boolean</span>
 
-<span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="n">SEED</span><span class="p">)</span>
-
-<span class="k">def</span><span class="w"> </span><span class="nf">build_qos_circuit</span><span class="p">(</span><span class="n">n_qubits</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">M</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">seed</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">42</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Build a QOS Boolean phase-oracle circuit for a random n-bit truth table.</span>
-
-<span class="sd">    Strategy:</span>
-<span class="sd">    ---------</span>
-<span class="sd">    1. Sample a random Boolean truth table f: {0,1}^n -&gt; {0,1}</span>
-<span class="sd">    2. Compute the QOS phase diagonal via q_oracle_sketch_boolean()</span>
-<span class="sd">    3. Decompose the diagonal unitary into single-qubit phase gates +</span>
-<span class="sd">       multi-controlled phase gates via Gray-code Walsh-Hadamard decomposition</span>
-<span class="sd">    4. Prepend H^{⊗n} to create a uniform superposition input state</span>
-<span class="sd">    5. Append H^{⊗n} + measurement to return to computational basis</span>
-
-<span class="sd">    Returns: (circuit, truth_table, ideal_probs)</span>
-<span class="sd">    """</span>
-    <span class="n">N</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">**</span> <span class="n">n_qubits</span>
-    <span class="n">rng_local</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="n">seed</span><span class="p">)</span>
-    <span class="n">truth_table</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">rng_local</span><span class="o">.</span><span class="n">integers</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">N</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
-
-    <span class="c1"># QOS phase diagonal (complex array of length N)</span>
-    <span class="n">diag</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">q_oracle_sketch_boolean</span><span class="p">(</span><span class="n">truth_table</span><span class="p">,</span> <span class="n">M</span><span class="p">)</span>
-    <span class="n">diag</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">diag</span><span class="p">)</span>
-    <span class="c1"># Normalize to unit modulus so it is a valid diagonal UNITARY (the</span>
-    <span class="c1"># log-sum sketch can return |diag| slightly != 1 at finite M).</span>
-    <span class="n">diag</span> <span class="o">=</span> <span class="n">diag</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">diag</span><span class="p">)</span>
-
-    <span class="c1"># ── Correct diagonal-unitary synthesis (BUG fix) ─────────</span>
-    <span class="c1"># The previous hand-rolled Walsh-Hadamard / CX-ladder decomposition did</span>
-    <span class="c1"># NOT implement diag(e^{i*phi}) correctly: even a NOISELESS Aer run gave</span>
-    <span class="c1"># TVD ~0.7-0.9 vs the intended ideal, which (a) is scientifically wrong</span>
-    <span class="c1"># and (b) failed the Aer safety gate, blocking the QPU run. We use</span>
-    <span class="c1"># Qiskit's exact DiagonalGate synthesis instead (depth ~4, noiseless</span>
-    <span class="c1"># TVD ~0.01).</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">qiskit.circuit.library</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiagonalGate</span>
-    <span class="n">H</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">]])</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
-    <span class="n">Hn</span> <span class="o">=</span> <span class="n">H</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
-    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n_qubits</span> <span class="o">-</span> <span class="mi">1</span><span class="p">):</span>
-        <span class="n">Hn</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">kron</span><span class="p">(</span><span class="n">Hn</span><span class="p">,</span> <span class="n">H</span><span class="p">)</span>
-
-    <span class="n">qr</span> <span class="o">=</span> <span class="n">QuantumRegister</span><span class="p">(</span><span class="n">n_qubits</span><span class="p">,</span> <span class="s1">'q'</span><span class="p">)</span>
-    <span class="n">cr</span> <span class="o">=</span> <span class="n">ClassicalRegister</span><span class="p">(</span><span class="n">n_qubits</span><span class="p">,</span> <span class="s1">'c'</span><span class="p">)</span>
-    <span class="n">qc</span> <span class="o">=</span> <span class="n">QuantumCircuit</span><span class="p">(</span><span class="n">qr</span><span class="p">,</span> <span class="n">cr</span><span class="p">)</span>
-    <span class="n">qc</span><span class="o">.</span><span class="n">h</span><span class="p">(</span><span class="n">qr</span><span class="p">)</span>
-    <span class="n">qc</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">DiagonalGate</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">diag</span><span class="p">)),</span> <span class="n">qr</span><span class="p">[:])</span>
-    <span class="n">qc</span><span class="o">.</span><span class="n">h</span><span class="p">(</span><span class="n">qr</span><span class="p">)</span>
-    <span class="n">qc</span><span class="o">.</span><span class="n">measure</span><span class="p">(</span><span class="n">qr</span><span class="p">,</span> <span class="n">cr</span><span class="p">)</span>
-
-    <span class="c1"># ── Ideal output probabilities (statevector) ─────────────</span>
-    <span class="c1"># |psi_out&gt; = H^n D H^n |0&gt;^n</span>
-    <span class="c1"># Since H^n |0&gt;^n = uniform superposition, and we apply D then H^n,</span>
-    <span class="c1"># ideal probs = |IFFT(diag)|^2 (up to normalisation)</span>
-    <span class="n">state</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="n">N</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">complex</span><span class="p">)</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">N</span><span class="p">)</span>
-    <span class="n">state</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">diag</span><span class="p">)</span> <span class="o">*</span> <span class="n">state</span>
-    <span class="n">state</span> <span class="o">=</span> <span class="n">Hn</span> <span class="o">@</span> <span class="n">state</span>
-    <span class="n">ideal_probs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">state</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span>
-    <span class="n">ideal_probs</span> <span class="o">/=</span> <span class="n">ideal_probs</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
-
-    <span class="k">return</span> <span class="n">qc</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">truth_table</span><span class="p">),</span> <span class="n">ideal_probs</span>
+<span class="n">COUNTS</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="mi">3</span><span class="p">:</span> <span class="p">{</span><span class="s2">"101"</span><span class="p">:</span> <span class="mi">78</span><span class="p">,</span> <span class="s2">"001"</span><span class="p">:</span> <span class="mi">69</span><span class="p">,</span> <span class="s2">"111"</span><span class="p">:</span> <span class="mi">75</span><span class="p">,</span> <span class="s2">"011"</span><span class="p">:</span> <span class="mi">73</span><span class="p">,</span> <span class="s2">"000"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"110"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"010"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"100"</span><span class="p">:</span> <span class="mi">2</span><span class="p">},</span>
+    <span class="mi">4</span><span class="p">:</span> <span class="p">{</span><span class="s2">"1111"</span><span class="p">:</span> <span class="mi">19</span><span class="p">,</span> <span class="s2">"0110"</span><span class="p">:</span> <span class="mi">20</span><span class="p">,</span> <span class="s2">"1001"</span><span class="p">:</span> <span class="mi">24</span><span class="p">,</span> <span class="s2">"0000"</span><span class="p">:</span> <span class="mi">16</span><span class="p">,</span> <span class="s2">"0101"</span><span class="p">:</span> <span class="mi">13</span><span class="p">,</span> <span class="s2">"0010"</span><span class="p">:</span> <span class="mi">25</span><span class="p">,</span> <span class="s2">"0011"</span><span class="p">:</span> <span class="mi">20</span><span class="p">,</span>
+        <span class="s2">"1011"</span><span class="p">:</span> <span class="mi">17</span><span class="p">,</span> <span class="s2">"1010"</span><span class="p">:</span> <span class="mi">17</span><span class="p">,</span> <span class="s2">"0100"</span><span class="p">:</span> <span class="mi">23</span><span class="p">,</span> <span class="s2">"1101"</span><span class="p">:</span> <span class="mi">19</span><span class="p">,</span> <span class="s2">"0111"</span><span class="p">:</span> <span class="mi">20</span><span class="p">,</span> <span class="s2">"1100"</span><span class="p">:</span> <span class="mi">14</span><span class="p">,</span> <span class="s2">"0001"</span><span class="p">:</span> <span class="mi">18</span><span class="p">,</span>
+        <span class="s2">"1110"</span><span class="p">:</span> <span class="mi">13</span><span class="p">,</span> <span class="s2">"1000"</span><span class="p">:</span> <span class="mi">22</span><span class="p">},</span>
+<span class="p">}</span>
 
 
-<span class="c1"># Build and display circuits</span>
-<span class="n">circuits</span> <span class="o">=</span> <span class="p">{}</span>
-<span class="n">ideal_probs_all</span> <span class="o">=</span> <span class="p">{}</span>
-<span class="n">truth_tables</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">fidelity</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">):</span>
+    <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">p</span> <span class="o">*</span> <span class="n">q</span><span class="p">),</span> <span class="n">axis</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">))</span>
 
-<span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">N_QUBITS_LIST</span><span class="p">:</span>
-    <span class="n">qc</span><span class="p">,</span> <span class="n">tt</span><span class="p">,</span> <span class="n">ip</span> <span class="o">=</span> <span class="n">build_qos_circuit</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">M_SAMPLES</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="n">SEED</span><span class="p">)</span>
-    <span class="n">circuits</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">=</span> <span class="n">qc</span>
-    <span class="n">truth_tables</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">=</span> <span class="n">tt</span>
-    <span class="n">ideal_probs_all</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">=</span> <span class="n">ip</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'n=</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s1">: depth=</span><span class="si">{</span><span class="n">qc</span><span class="o">.</span><span class="n">depth</span><span class="p">()</span><span class="si">}</span><span class="s1">, gates=</span><span class="si">{</span><span class="n">qc</span><span class="o">.</span><span class="n">count_ops</span><span class="p">()</span><span class="si">}</span><span class="s1">, ideal_H(p)=</span><span class="si">{</span><span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">ip</span><span class="o">*</span><span class="n">np</span><span class="o">.</span><span class="n">log2</span><span class="p">(</span><span class="n">ip</span><span class="o">+</span><span class="mf">1e-15</span><span class="p">))</span><span class="si">:</span><span class="s1">.3f</span><span class="si">}</span><span class="s1"> bits'</span><span class="p">)</span>
+
+<span class="n">rows</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">counts</span> <span class="ow">in</span> <span class="n">COUNTS</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="n">dim</span> <span class="o">=</span> <span class="mi">2</span><span class="o">**</span><span class="n">n</span>
+    <span class="n">truth</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">42</span><span class="p">)</span><span class="o">.</span><span class="n">integers</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">dim</span><span class="p">)</span>
+    <span class="n">diag</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">q_oracle_sketch_boolean</span><span class="p">(</span><span class="n">truth</span><span class="p">,</span> <span class="mi">1_024</span><span class="p">)[</span><span class="mi">0</span><span class="p">])</span>
+    <span class="n">ideal</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">walsh_hadamard</span><span class="p">(</span><span class="n">diag</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">diag</span><span class="p">))</span> <span class="o">/</span> <span class="n">dim</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span>
+    <span class="n">shots</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">counts</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
+    <span class="n">measured</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="nb">format</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"0</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2">b"</span><span class="p">),</span> <span class="mi">0</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">dim</span><span class="p">)])</span> <span class="o">/</span> <span class="n">shots</span>
+    <span class="n">draw</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">p</span><span class="p">:</span> <span class="n">rng</span><span class="o">.</span><span class="n">multinomial</span><span class="p">(</span><span class="n">shots</span><span class="p">,</span> <span class="n">p</span> <span class="o">/</span> <span class="n">p</span><span class="o">.</span><span class="n">sum</span><span class="p">(),</span> <span class="n">size</span><span class="o">=</span><span class="mi">5_000</span><span class="p">)</span> <span class="o">/</span> <span class="n">shots</span>
+    <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"qubits"</span><span class="p">:</span> <span class="n">n</span><span class="p">,</span> <span class="s2">"device"</span><span class="p">:</span> <span class="n">fidelity</span><span class="p">(</span><span class="n">measured</span><span class="p">,</span> <span class="n">ideal</span><span class="p">),</span> <span class="s2">"perfect device"</span><span class="p">:</span> <span class="n">fidelity</span><span class="p">(</span><span class="n">draw</span><span class="p">(</span><span class="n">ideal</span><span class="p">),</span> <span class="n">ideal</span><span class="p">),</span>
+                 <span class="s2">"random bits"</span><span class="p">:</span> <span class="n">fidelity</span><span class="p">(</span><span class="n">draw</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="n">dim</span><span class="p">)),</span> <span class="n">ideal</span><span class="p">),</span> <span class="s2">"distance to ideal (TVD)"</span><span class="p">:</span> <span class="n">total_variation</span><span class="p">(</span><span class="n">measured</span><span class="p">,</span> <span class="n">ideal</span><span class="p">)})</span>
+<span class="n">display</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">3</span><span class="p">))</span>
 </pre></div>
 </div>
 </div>
@@ -8398,594 +8190,66 @@ To enable: pip install qiskit-ibm-runtime
 <div class="jp-OutputArea jp-Cell-outputArea">
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>n=3: depth=4, gates=OrderedDict({'h': 6, 'measure': 3, 'diagonal': 1}), ideal_H(p)=2.000 bits
-n=4: depth=4, gates=OrderedDict({'h': 8, 'measure': 4, 'diagonal': 1}), ideal_H(p)=4.000 bits
-</pre>
+<div class="jp-RenderedHTMLCommon jp-RenderedHTML jp-OutputArea-output" data-mime-type="text/html" tabindex="0">
+<div>
+<style scoped="">
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+<thead>
+<tr style="text-align: right;">
+<th></th>
+<th>qubits</th>
+<th>device</th>
+<th>perfect device</th>
+<th>random bits</th>
+<th>distance to ideal (TVD)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th>0</th>
+<td>3</td>
+<td>0.983</td>
+<td>0.997</td>
+<td>0.498</td>
+<td>0.027</td>
+</tr>
+<tr>
+<th>1</th>
+<td>4</td>
+<td>0.991</td>
+<td>0.987</td>
+<td>0.987</td>
+<td>0.078</td>
+</tr>
+</tbody>
+</table>
 </div>
 </div>
-<div class="jp-OutputArea-child">
-<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>n=5: depth=4, gates=OrderedDict({'h': 10, 'measure': 5, 'diagonal': 1}), ideal_H(p)=4.108 bits
-</pre>
 </div>
 </div>
 </div>
 </div>
-</div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=sec-transpile">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=ha-11">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="2.-Transpile-to-Hardware-Native-Gate-Set">2. Transpile to Hardware Native Gate Set<a class="anchor-link" href="#2.-Transpile-to-Hardware-Native-Gate-Set">¶</a></h2>
-</div>
-</div>
-</div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=transpile">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [9]:</div>
-<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
-<div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="k">if</span> <span class="n">USE_HARDWARE</span> <span class="ow">and</span> <span class="n">backend</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">qiskit.transpiler.preset_passmanagers</span><span class="w"> </span><span class="kn">import</span> <span class="n">generate_preset_pass_manager</span>
-
-    <span class="n">transpiled</span> <span class="o">=</span> <span class="p">{}</span>
-    <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">N_QUBITS_LIST</span><span class="p">:</span>
-        <span class="n">pm</span> <span class="o">=</span> <span class="n">generate_preset_pass_manager</span><span class="p">(</span>
-            <span class="n">optimization_level</span><span class="o">=</span><span class="n">OPT_LEVEL</span><span class="p">,</span>
-            <span class="n">backend</span><span class="o">=</span><span class="n">backend</span><span class="p">,</span>
-            <span class="n">seed_transpiler</span><span class="o">=</span><span class="n">SEED</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="n">t_qc</span> <span class="o">=</span> <span class="n">pm</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">circuits</span><span class="p">[</span><span class="n">n</span><span class="p">])</span>
-        <span class="n">transpiled</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">=</span> <span class="n">t_qc</span>
-        <span class="n">cx_count</span> <span class="o">=</span> <span class="n">t_qc</span><span class="o">.</span><span class="n">count_ops</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'cx'</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="o">+</span> <span class="n">t_qc</span><span class="o">.</span><span class="n">count_ops</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'ecr'</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="o">+</span> <span class="n">t_qc</span><span class="o">.</span><span class="n">count_ops</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'cz'</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'n=</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s1">: transpiled_depth=</span><span class="si">{</span><span class="n">t_qc</span><span class="o">.</span><span class="n">depth</span><span class="p">()</span><span class="si">}</span><span class="s1">, 2Q_gates=</span><span class="si">{</span><span class="n">cx_count</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-<span class="k">else</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'Skipping hardware-only cell.'</span><span class="p">)</span>
-</pre></div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell-outputWrapper">
-<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
-</div>
-<div class="jp-OutputArea jp-Cell-outputArea">
-<div class="jp-OutputArea-child">
-<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>Skipping hardware-only cell.
-</pre>
-</div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=sec-aer-sim">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
-</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="3.-Noisy-Simulation-(Aer-+-IBM-Noise-Model)">3. Noisy Simulation (Aer + IBM Noise Model)<a class="anchor-link" href="#3.-Noisy-Simulation-(Aer-+-IBM-Noise-Model)">¶</a></h2>
-</div>
-</div>
-</div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=aer-sim">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [10]:</div>
-<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
-<div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="c1"># Run on Aer with the real IBM noise model first — fast, free, validates the pipeline</span>
-<span class="c1"># before spending IBM QPU minutes. Falls back to a generic AerSimulator when</span>
-<span class="c1"># qiskit_ibm_runtime / FakeKyotoV2 is unavailable.</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">qiskit_aer</span><span class="w"> </span><span class="kn">import</span> <span class="n">AerSimulator</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">qiskit_aer.noise</span><span class="w"> </span><span class="kn">import</span> <span class="n">NoiseModel</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">qiskit</span><span class="w"> </span><span class="kn">import</span> <span class="n">transpile</span>
-
-<span class="n">fake_backend</span> <span class="o">=</span> <span class="kc">None</span>
-<span class="n">noise_model</span> <span class="o">=</span> <span class="kc">None</span>
-<span class="k">if</span> <span class="n">_IBM_AVAILABLE</span><span class="p">:</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">qiskit_ibm_runtime.fake_provider</span><span class="w"> </span><span class="kn">import</span> <span class="n">FakeKyotoV2</span>
-        <span class="n">fake_backend</span> <span class="o">=</span> <span class="n">FakeKyotoV2</span><span class="p">()</span>
-        <span class="n">aer_sim</span> <span class="o">=</span> <span class="n">AerSimulator</span><span class="o">.</span><span class="n">from_backend</span><span class="p">(</span><span class="n">fake_backend</span><span class="p">)</span>
-        <span class="n">noise_model</span> <span class="o">=</span> <span class="n">NoiseModel</span><span class="o">.</span><span class="n">from_backend</span><span class="p">(</span><span class="n">fake_backend</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="s1">'Using AerSimulator.from_backend(FakeKyotoV2)'</span><span class="p">)</span>
-    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'⚠️  FakeKyotoV2 unavailable (</span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s1">); using generic AerSimulator.'</span><span class="p">)</span>
-        <span class="n">aer_sim</span> <span class="o">=</span> <span class="n">AerSimulator</span><span class="p">()</span>
-<span class="k">else</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'qiskit_ibm_runtime unavailable; using generic AerSimulator.'</span><span class="p">)</span>
-    <span class="n">aer_sim</span> <span class="o">=</span> <span class="n">AerSimulator</span><span class="p">()</span>
-
-<span class="n">aer_results</span> <span class="o">=</span> <span class="p">{}</span>
-<span class="k">if</span> <span class="s1">'circuits'</span> <span class="ow">in</span> <span class="nb">globals</span><span class="p">():</span>
-    <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">N_QUBITS_LIST</span><span class="p">:</span>
-        <span class="n">qc_t</span> <span class="o">=</span> <span class="n">transpile</span><span class="p">(</span><span class="n">circuits</span><span class="p">[</span><span class="n">n</span><span class="p">],</span> <span class="n">aer_sim</span><span class="p">,</span> <span class="n">optimization_level</span><span class="o">=</span><span class="n">OPT_LEVEL</span><span class="p">,</span> <span class="n">seed_transpiler</span><span class="o">=</span><span class="n">SEED</span><span class="p">)</span>
-        <span class="n">job</span>  <span class="o">=</span> <span class="n">aer_sim</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">qc_t</span><span class="p">,</span> <span class="n">shots</span><span class="o">=</span><span class="n">SHOTS</span><span class="p">,</span> <span class="n">seed_simulator</span><span class="o">=</span><span class="n">SEED</span><span class="p">)</span>
-        <span class="n">counts</span> <span class="o">=</span> <span class="n">job</span><span class="o">.</span><span class="n">result</span><span class="p">()</span><span class="o">.</span><span class="n">get_counts</span><span class="p">()</span>
-        <span class="c1"># Convert counts to probability vector</span>
-        <span class="n">N</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">**</span> <span class="n">n</span>
-        <span class="n">probs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">N</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">bitstr</span><span class="p">,</span> <span class="n">cnt</span> <span class="ow">in</span> <span class="n">counts</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-            <span class="n">idx</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">bitstr</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
-            <span class="n">probs</span><span class="p">[</span><span class="n">idx</span><span class="p">]</span> <span class="o">=</span> <span class="n">cnt</span> <span class="o">/</span> <span class="n">SHOTS</span>
-        <span class="n">aer_results</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">=</span> <span class="n">probs</span>
-        <span class="n">tvd</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">probs</span> <span class="o">-</span> <span class="n">ideal_probs_all</span><span class="p">[</span><span class="n">n</span><span class="p">]))</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'n=</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s1"> Aer(noisy): TVD=</span><span class="si">{</span><span class="n">tvd</span><span class="si">:</span><span class="s1">.4f</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-<span class="k">else</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'No circuits available (circuit-build cell was skipped); Aer sweep skipped.'</span><span class="p">)</span>
-
-
-<span class="c1"># ── BUG-22 step 3: MUST-PASS Aer TVD gate (simulator-first safety) ──</span>
-<span class="c1"># Only allow real-QPU submission if every circuit is sane in simulation.</span>
-<span class="k">if</span> <span class="n">aer_results</span><span class="p">:</span>
-    <span class="n">_aer_gate_passed</span> <span class="o">=</span> <span class="nb">all</span><span class="p">(</span>
-        <span class="mf">0.5</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">aer_results</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">-</span> <span class="n">ideal_probs_all</span><span class="p">[</span><span class="n">n</span><span class="p">]))</span> <span class="o">&lt;</span> <span class="mf">0.5</span>
-        <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">N_QUBITS_LIST</span><span class="p">)</span>
-<span class="k">else</span><span class="p">:</span>
-    <span class="n">_aer_gate_passed</span> <span class="o">=</span> <span class="kc">False</span>
-<span class="k">if</span> <span class="ow">not</span> <span class="n">_aer_gate_passed</span><span class="p">:</span>
-    <span class="n">USE_HARDWARE</span> <span class="o">=</span> <span class="kc">False</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'❌ Aer TVD gate FAILED: TVD ≥ 0.5 in simulation. '</span>
-          <span class="s1">'Hardware cells disabled. Fix the circuit first.'</span><span class="p">)</span>
-<span class="k">else</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'✅ Aer TVD gate passed. Safe to proceed to QPU.'</span><span class="p">)</span>
-</pre></div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell-outputWrapper">
-<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
-</div>
-<div class="jp-OutputArea jp-Cell-outputArea">
-<div class="jp-OutputArea-child">
-<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>qiskit_ibm_runtime unavailable; using generic AerSimulator.
-n=3 Aer(noisy): TVD=0.0467
-n=4 Aer(noisy): TVD=0.0975
-</pre>
-</div>
-</div>
-<div class="jp-OutputArea-child">
-<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>n=5 Aer(noisy): TVD=0.1050
-✅ Aer TVD gate passed. Safe to proceed to QPU.
-</pre>
-</div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=sec-hardware">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
-</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="4.-Run-on-Real-IBM-QPU">4. Run on Real IBM QPU<a class="anchor-link" href="#4.-Run-on-Real-IBM-QPU">¶</a></h2><blockquote>
-<p>This cell submits jobs to real quantum hardware. Check your IBM Quantum account
-for job status at <a href="https://quantum.ibm.com/jobs">https://quantum.ibm.com/jobs</a></p>
-<p><strong>Estimated QPU time:</strong> ~1-3 min for all three circuit sizes.
-The job IDs are saved so you can reload results without resubmitting.</p>
-</blockquote>
-</div>
-</div>
-</div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=hardware-run">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [11]:</div>
-<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
-<div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="k">if</span> <span class="n">USE_HARDWARE</span> <span class="ow">and</span> <span class="n">backend</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">qiskit_ibm_runtime</span><span class="w"> </span><span class="kn">import</span> <span class="n">SamplerV2</span> <span class="k">as</span> <span class="n">Sampler</span><span class="p">,</span> <span class="n">Batch</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">json</span><span class="o">,</span><span class="w"> </span><span class="nn">time</span>
-
-    <span class="n">job_ids_path</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">OUTPUT_DIR</span><span class="p">,</span> <span class="s1">'hardware_job_ids.json'</span><span class="p">)</span>
-
-    <span class="c1"># ── Submit jobs (or reload saved job IDs) ────────────────────</span>
-    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">job_ids_path</span><span class="p">):</span>
-        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">job_ids_path</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-            <span class="n">saved</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'Reloading saved job IDs: </span><span class="si">{</span><span class="n">saved</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-        <span class="n">jobs</span> <span class="o">=</span> <span class="p">{</span><span class="nb">int</span><span class="p">(</span><span class="n">k</span><span class="p">):</span> <span class="n">service</span><span class="o">.</span><span class="n">job</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">saved</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="n">jobs</span> <span class="o">=</span> <span class="p">{}</span>
-        <span class="n">job_id_map</span> <span class="o">=</span> <span class="p">{}</span>
-        <span class="k">with</span> <span class="n">Batch</span><span class="p">(</span><span class="n">backend</span><span class="o">=</span><span class="n">backend</span><span class="p">)</span> <span class="k">as</span> <span class="n">batch</span><span class="p">:</span>
-            <span class="n">sampler</span> <span class="o">=</span> <span class="n">Sampler</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="n">batch</span><span class="p">)</span>
-            <span class="n">sampler</span><span class="o">.</span><span class="n">options</span><span class="o">.</span><span class="n">default_shots</span> <span class="o">=</span> <span class="n">SHOTS</span>
-            <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">N_QUBITS_LIST</span><span class="p">:</span>
-                <span class="n">pub</span> <span class="o">=</span> <span class="p">(</span><span class="n">transpiled</span><span class="p">[</span><span class="n">n</span><span class="p">],)</span>
-                <span class="n">job</span> <span class="o">=</span> <span class="n">sampler</span><span class="o">.</span><span class="n">run</span><span class="p">([</span><span class="n">pub</span><span class="p">])</span>
-                <span class="n">jobs</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">=</span> <span class="n">job</span>
-                <span class="n">job_id_map</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">=</span> <span class="n">job</span><span class="o">.</span><span class="n">job_id</span><span class="p">()</span>
-                <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'n=</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s1">: submitted job </span><span class="si">{</span><span class="n">job</span><span class="o">.</span><span class="n">job_id</span><span class="p">()</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">job_ids_path</span><span class="p">,</span> <span class="s1">'w'</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-            <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">job_id_map</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'Job IDs saved to </span><span class="si">{</span><span class="n">job_ids_path</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-
-    <span class="c1"># ── Wait for completion ──────────────────────────────────────</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'Waiting for jobs to complete...'</span><span class="p">)</span>
-    <span class="n">hw_results_raw</span> <span class="o">=</span> <span class="p">{}</span>
-    <span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">job</span> <span class="ow">in</span> <span class="n">jobs</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-        <span class="n">t0</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
-        <span class="n">result</span> <span class="o">=</span> <span class="n">job</span><span class="o">.</span><span class="n">result</span><span class="p">()</span>
-        <span class="n">elapsed</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="o">-</span> <span class="n">t0</span>
-        <span class="n">pub_result</span> <span class="o">=</span> <span class="n">result</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-        <span class="n">counts</span> <span class="o">=</span> <span class="n">pub_result</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">get_counts</span><span class="p">()</span>
-        <span class="n">N_states</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">**</span> <span class="n">n</span>
-        <span class="n">probs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">N_states</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">bitstr</span><span class="p">,</span> <span class="n">cnt</span> <span class="ow">in</span> <span class="n">counts</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-            <span class="n">idx</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">bitstr</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
-            <span class="n">probs</span><span class="p">[</span><span class="n">idx</span><span class="p">]</span> <span class="o">=</span> <span class="n">cnt</span> <span class="o">/</span> <span class="n">SHOTS</span>
-        <span class="n">hw_results_raw</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">=</span> <span class="n">probs</span>
-        <span class="n">tvd</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">probs</span> <span class="o">-</span> <span class="n">ideal_probs_all</span><span class="p">[</span><span class="n">n</span><span class="p">]))</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'n=</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s1">: TVD(raw)=</span><span class="si">{</span><span class="n">tvd</span><span class="si">:</span><span class="s1">.4f</span><span class="si">}</span><span class="s1">  elapsed=</span><span class="si">{</span><span class="n">elapsed</span><span class="si">:</span><span class="s1">.1f</span><span class="si">}</span><span class="s1">s'</span><span class="p">)</span>
-<span class="k">else</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'Skipping hardware-only cell.'</span><span class="p">)</span>
-</pre></div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell-outputWrapper">
-<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
-</div>
-<div class="jp-OutputArea jp-Cell-outputArea">
-<div class="jp-OutputArea-child">
-<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>Skipping hardware-only cell.
-</pre>
-</div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=sec-zne">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
-</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="5.-Zero-Noise-Extrapolation-(ZNE)">5. Zero-Noise Extrapolation (ZNE)<a class="anchor-link" href="#5.-Zero-Noise-Extrapolation-(ZNE)">¶</a></h2>
-</div>
-</div>
-</div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=zne">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [12]:</div>
-<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
-<div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="k">if</span> <span class="n">USE_HARDWARE</span> <span class="ow">and</span> <span class="n">backend</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="c1"># ZNE via gate-folding: repeat each 2Q gate k times to scale noise by factor k.</span>
-    <span class="c1"># Then fit a polynomial to the noisy expectations and extrapolate to lambda=0.</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">qiskit_ibm_runtime</span><span class="w"> </span><span class="kn">import</span> <span class="n">EstimatorV2</span> <span class="k">as</span> <span class="n">Estimator</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">qiskit.quantum_info</span><span class="w"> </span><span class="kn">import</span> <span class="n">SparsePauliOp</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">fold_gates</span><span class="p">(</span><span class="n">qc</span><span class="p">,</span> <span class="n">noise_factor</span><span class="p">:</span> <span class="nb">int</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Gate-fold: repeat each 2Q gate (noise_factor-1)/2 extra times (odd factors only)."""</span>
-        <span class="k">assert</span> <span class="n">noise_factor</span> <span class="o">%</span> <span class="mi">2</span> <span class="o">==</span> <span class="mi">1</span><span class="p">,</span> <span class="s1">'ZNE noise factors must be odd integers'</span>
-        <span class="k">if</span> <span class="n">noise_factor</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">qc</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">qiskit</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantumCircuit</span>
-        <span class="n">new_qc</span> <span class="o">=</span> <span class="n">QuantumCircuit</span><span class="p">(</span><span class="o">*</span><span class="n">qc</span><span class="o">.</span><span class="n">qregs</span><span class="p">,</span> <span class="o">*</span><span class="n">qc</span><span class="o">.</span><span class="n">cregs</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">instr</span> <span class="ow">in</span> <span class="n">qc</span><span class="o">.</span><span class="n">data</span><span class="p">:</span>
-            <span class="n">new_qc</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">instr</span><span class="p">)</span>
-            <span class="c1"># Fold 2Q gates by appending inverse+forward pairs</span>
-            <span class="k">if</span> <span class="n">instr</span><span class="o">.</span><span class="n">operation</span><span class="o">.</span><span class="n">num_qubits</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
-                <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">((</span><span class="n">noise_factor</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="mi">2</span><span class="p">):</span>
-                    <span class="n">new_qc</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">instr</span><span class="o">.</span><span class="n">operation</span><span class="o">.</span><span class="n">inverse</span><span class="p">(),</span> <span class="n">instr</span><span class="o">.</span><span class="n">qubits</span><span class="p">,</span> <span class="n">instr</span><span class="o">.</span><span class="n">clbits</span><span class="p">)</span>
-                    <span class="n">new_qc</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">instr</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">new_qc</span>
-
-    <span class="k">if</span> <span class="n">USE_ZNE</span> <span class="ow">and</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">job_ids_path</span><span class="p">):</span>
-        <span class="nb">print</span><span class="p">(</span><span class="s1">'Running ZNE with noise factors:'</span><span class="p">,</span> <span class="n">ZNE_FACTORS</span><span class="p">)</span>
-        <span class="n">zne_jobs</span> <span class="o">=</span> <span class="p">{</span><span class="n">n</span><span class="p">:</span> <span class="p">{}</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">N_QUBITS_LIST</span><span class="p">}</span>
-        <span class="n">zne_job_ids</span> <span class="o">=</span> <span class="p">{}</span>
-
-        <span class="k">with</span> <span class="n">Batch</span><span class="p">(</span><span class="n">backend</span><span class="o">=</span><span class="n">backend</span><span class="p">)</span> <span class="k">as</span> <span class="n">batch</span><span class="p">:</span>
-            <span class="n">sampler</span> <span class="o">=</span> <span class="n">Sampler</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="n">batch</span><span class="p">)</span>
-            <span class="n">sampler</span><span class="o">.</span><span class="n">options</span><span class="o">.</span><span class="n">default_shots</span> <span class="o">=</span> <span class="n">SHOTS</span>
-            <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">N_QUBITS_LIST</span><span class="p">:</span>
-                <span class="n">zne_job_ids</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
-                <span class="k">for</span> <span class="n">lam</span> <span class="ow">in</span> <span class="n">ZNE_FACTORS</span><span class="p">:</span>
-                    <span class="n">folded</span> <span class="o">=</span> <span class="n">fold_gates</span><span class="p">(</span><span class="n">transpiled</span><span class="p">[</span><span class="n">n</span><span class="p">],</span> <span class="n">lam</span><span class="p">)</span>
-                    <span class="n">pub</span>    <span class="o">=</span> <span class="p">(</span><span class="n">folded</span><span class="p">,)</span>
-                    <span class="n">job</span>    <span class="o">=</span> <span class="n">sampler</span><span class="o">.</span><span class="n">run</span><span class="p">([</span><span class="n">pub</span><span class="p">])</span>
-                    <span class="n">zne_jobs</span><span class="p">[</span><span class="n">n</span><span class="p">][</span><span class="n">lam</span><span class="p">]</span>    <span class="o">=</span> <span class="n">job</span>
-                    <span class="n">zne_job_ids</span><span class="p">[</span><span class="n">n</span><span class="p">][</span><span class="n">lam</span><span class="p">]</span> <span class="o">=</span> <span class="n">job</span><span class="o">.</span><span class="n">job_id</span><span class="p">()</span>
-                    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'  n=</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s1"> lam=</span><span class="si">{</span><span class="n">lam</span><span class="si">}</span><span class="s1">: submitted </span><span class="si">{</span><span class="n">job</span><span class="o">.</span><span class="n">job_id</span><span class="p">()</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-
-        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">OUTPUT_DIR</span><span class="p">,</span><span class="s1">'zne_job_ids.json'</span><span class="p">),</span><span class="s1">'w'</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-            <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">zne_job_ids</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
-
-        <span class="c1"># Collect ZNE results and extrapolate</span>
-        <span class="n">hw_results_zne</span> <span class="o">=</span> <span class="p">{}</span>
-        <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">N_QUBITS_LIST</span><span class="p">:</span>
-            <span class="n">N_states</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">**</span> <span class="n">n</span>
-            <span class="n">noisy_probs</span> <span class="o">=</span> <span class="p">[]</span>
-            <span class="k">for</span> <span class="n">lam</span> <span class="ow">in</span> <span class="n">ZNE_FACTORS</span><span class="p">:</span>
-                <span class="n">result</span> <span class="o">=</span> <span class="n">zne_jobs</span><span class="p">[</span><span class="n">n</span><span class="p">][</span><span class="n">lam</span><span class="p">]</span><span class="o">.</span><span class="n">result</span><span class="p">()</span>
-                <span class="n">counts</span> <span class="o">=</span> <span class="n">result</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">get_counts</span><span class="p">()</span>
-                <span class="n">probs</span>  <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">N_states</span><span class="p">)</span>
-                <span class="k">for</span> <span class="n">bitstr</span><span class="p">,</span> <span class="n">cnt</span> <span class="ow">in</span> <span class="n">counts</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-                    <span class="n">probs</span><span class="p">[</span><span class="nb">int</span><span class="p">(</span><span class="n">bitstr</span><span class="p">,</span> <span class="mi">2</span><span class="p">)]</span> <span class="o">=</span> <span class="n">cnt</span> <span class="o">/</span> <span class="n">SHOTS</span>
-                <span class="n">noisy_probs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">probs</span><span class="p">)</span>
-            <span class="c1"># Polynomial ZNE extrapolation: fit degree-1 poly to (lambda, p) pairs</span>
-            <span class="n">lam_arr</span>    <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">ZNE_FACTORS</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
-            <span class="n">noisy_arr</span>  <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">(</span><span class="n">noisy_probs</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>  <span class="c1"># (n_factors, N_states)</span>
-            <span class="n">zne_probs</span>  <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">N_states</span><span class="p">)</span>
-            <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">N_states</span><span class="p">):</span>
-                <span class="n">coeffs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">polyfit</span><span class="p">(</span><span class="n">lam_arr</span><span class="p">,</span> <span class="n">noisy_arr</span><span class="p">[:,</span> <span class="n">s</span><span class="p">],</span> <span class="n">deg</span><span class="o">=</span><span class="nb">min</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">ZNE_FACTORS</span><span class="p">)</span><span class="o">-</span><span class="mi">1</span><span class="p">))</span>
-                <span class="n">zne_probs</span><span class="p">[</span><span class="n">s</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">polyval</span><span class="p">(</span><span class="n">coeffs</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>  <span class="c1"># extrapolate to lambda=0</span>
-            <span class="n">zne_probs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">zne_probs</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-            <span class="n">zne_probs</span> <span class="o">/=</span> <span class="n">zne_probs</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
-            <span class="n">hw_results_zne</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">=</span> <span class="n">zne_probs</span>
-            <span class="n">tvd_raw</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">hw_results_raw</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">-</span> <span class="n">ideal_probs_all</span><span class="p">[</span><span class="n">n</span><span class="p">]))</span>
-            <span class="n">tvd_zne</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">zne_probs</span> <span class="o">-</span> <span class="n">ideal_probs_all</span><span class="p">[</span><span class="n">n</span><span class="p">]))</span>
-            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'n=</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s1">: TVD_raw=</span><span class="si">{</span><span class="n">tvd_raw</span><span class="si">:</span><span class="s1">.4f</span><span class="si">}</span><span class="s1">  TVD_ZNE=</span><span class="si">{</span><span class="n">tvd_zne</span><span class="si">:</span><span class="s1">.4f</span><span class="si">}</span><span class="s1">  improvement=</span><span class="si">{</span><span class="n">tvd_raw</span><span class="o">-</span><span class="n">tvd_zne</span><span class="si">:</span><span class="s1">+.4f</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span><span class="s1">'ZNE skipped (USE_ZNE=False or jobs not yet submitted).'</span><span class="p">)</span>
-        <span class="n">hw_results_zne</span> <span class="o">=</span> <span class="n">hw_results_raw</span>
-<span class="k">else</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'Skipping hardware-only cell.'</span><span class="p">)</span>
-</pre></div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell-outputWrapper">
-<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
-</div>
-<div class="jp-OutputArea jp-Cell-outputArea">
-<div class="jp-OutputArea-child">
-<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>Skipping hardware-only cell.
-</pre>
-</div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=sec-metrics">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
-</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="6.-Fidelity-&amp;-Total-Variation-Distance">6. Fidelity &amp; Total Variation Distance<a class="anchor-link" href="#6.-Fidelity-&amp;-Total-Variation-Distance">¶</a></h2>
-</div>
-</div>
-</div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=metrics">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [13]:</div>
-<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
-<div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="k">if</span> <span class="n">USE_HARDWARE</span> <span class="ow">and</span> <span class="n">backend</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">classical_fidelity</span><span class="p">(</span><span class="n">p</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">q</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Bhattacharyya / classical fidelity F = (sum sqrt(p_i * q_i))^2"""</span>
-        <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="kc">None</span><span class="p">)))</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">tvd</span><span class="p">(</span><span class="n">p</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">q</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
-        <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">p</span> <span class="o">-</span> <span class="n">q</span><span class="p">)))</span>
-
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">'n'</span><span class="si">:</span><span class="s2">&gt;4</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">'TVD_raw'</span><span class="si">:</span><span class="s2">&gt;10</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">'TVD_ZNE'</span><span class="si">:</span><span class="s2">&gt;10</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">'F_raw'</span><span class="si">:</span><span class="s2">&gt;10</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">'F_ZNE'</span><span class="si">:</span><span class="s2">&gt;10</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">'TVD_Aer'</span><span class="si">:</span><span class="s2">&gt;10</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'-'</span> <span class="o">*</span> <span class="mi">55</span><span class="p">)</span>
-    <span class="n">summary</span> <span class="o">=</span> <span class="p">{}</span>
-    <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">N_QUBITS_LIST</span><span class="p">:</span>
-        <span class="n">ip</span> <span class="o">=</span> <span class="n">ideal_probs_all</span><span class="p">[</span><span class="n">n</span><span class="p">]</span>
-        <span class="n">raw_tvd</span>  <span class="o">=</span> <span class="n">tvd</span><span class="p">(</span><span class="n">hw_results_raw</span><span class="p">[</span><span class="n">n</span><span class="p">],</span> <span class="n">ip</span><span class="p">)</span>
-        <span class="n">zne_tvd</span>  <span class="o">=</span> <span class="n">tvd</span><span class="p">(</span><span class="n">hw_results_zne</span><span class="p">[</span><span class="n">n</span><span class="p">],</span> <span class="n">ip</span><span class="p">)</span>
-        <span class="n">raw_fid</span>  <span class="o">=</span> <span class="n">classical_fidelity</span><span class="p">(</span><span class="n">hw_results_raw</span><span class="p">[</span><span class="n">n</span><span class="p">],</span> <span class="n">ip</span><span class="p">)</span>
-        <span class="n">zne_fid</span>  <span class="o">=</span> <span class="n">classical_fidelity</span><span class="p">(</span><span class="n">hw_results_zne</span><span class="p">[</span><span class="n">n</span><span class="p">],</span> <span class="n">ip</span><span class="p">)</span>
-        <span class="n">aer_tvd</span>  <span class="o">=</span> <span class="n">tvd</span><span class="p">(</span><span class="n">aer_results</span><span class="p">[</span><span class="n">n</span><span class="p">],</span> <span class="n">ip</span><span class="p">)</span> <span class="k">if</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">aer_results</span> <span class="k">else</span> <span class="nb">float</span><span class="p">(</span><span class="s1">'nan'</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">n</span><span class="si">:</span><span class="s1">&gt;4</span><span class="si">}</span><span class="s1"> </span><span class="si">{</span><span class="n">raw_tvd</span><span class="si">:</span><span class="s1">&gt;10.4f</span><span class="si">}</span><span class="s1"> </span><span class="si">{</span><span class="n">zne_tvd</span><span class="si">:</span><span class="s1">&gt;10.4f</span><span class="si">}</span><span class="s1"> </span><span class="si">{</span><span class="n">raw_fid</span><span class="si">:</span><span class="s1">&gt;10.4f</span><span class="si">}</span><span class="s1"> </span><span class="si">{</span><span class="n">zne_fid</span><span class="si">:</span><span class="s1">&gt;10.4f</span><span class="si">}</span><span class="s1"> </span><span class="si">{</span><span class="n">aer_tvd</span><span class="si">:</span><span class="s1">&gt;10.4f</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-        <span class="n">summary</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'n_qubits'</span><span class="p">:</span> <span class="n">n</span><span class="p">,</span> <span class="s1">'M'</span><span class="p">:</span> <span class="n">M_SAMPLES</span><span class="p">,</span> <span class="s1">'shots'</span><span class="p">:</span> <span class="n">SHOTS</span><span class="p">,</span>
-                      <span class="s1">'tvd_raw'</span><span class="p">:</span> <span class="n">raw_tvd</span><span class="p">,</span> <span class="s1">'tvd_zne'</span><span class="p">:</span> <span class="n">zne_tvd</span><span class="p">,</span>
-                      <span class="s1">'fidelity_raw'</span><span class="p">:</span> <span class="n">raw_fid</span><span class="p">,</span> <span class="s1">'fidelity_zne'</span><span class="p">:</span> <span class="n">zne_fid</span><span class="p">,</span>
-                      <span class="s1">'tvd_aer_noisy'</span><span class="p">:</span> <span class="n">aer_tvd</span><span class="p">,</span>
-                      <span class="s1">'backend'</span><span class="p">:</span> <span class="n">backend</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="s1">'zne_factors'</span><span class="p">:</span> <span class="n">ZNE_FACTORS</span><span class="p">}</span>
-
-    <span class="n">out_path</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">OUTPUT_DIR</span><span class="p">,</span> <span class="s1">'hardware_results.json'</span><span class="p">)</span>
-    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">out_path</span><span class="p">,</span> <span class="s1">'w'</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-        <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">summary</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="se">\n</span><span class="s1">Saved: </span><span class="si">{</span><span class="n">out_path</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-<span class="k">else</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'Skipping hardware-only cell.'</span><span class="p">)</span>
-</pre></div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell-outputWrapper">
-<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
-</div>
-<div class="jp-OutputArea jp-Cell-outputArea">
-<div class="jp-OutputArea-child">
-<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>Skipping hardware-only cell.
-</pre>
-</div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=sec-plots">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
-</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="7.-Plots">7. Plots<a class="anchor-link" href="#7.-Plots">¶</a></h2>
-</div>
-</div>
-</div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=plots">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [14]:</div>
-<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
-<div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="k">if</span> <span class="n">USE_HARDWARE</span> <span class="ow">and</span> <span class="n">backend</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span><span class="o">,</span><span class="w"> </span><span class="nn">matplotlib</span>
-    <span class="n">matplotlib</span><span class="o">.</span><span class="n">rcParams</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="s1">'figure.dpi'</span><span class="p">:</span> <span class="mi">150</span><span class="p">,</span> <span class="s1">'font.size'</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s1">'font.family'</span><span class="p">:</span> <span class="s1">'serif'</span><span class="p">})</span>
-
-    <span class="n">fig</span><span class="p">,</span> <span class="n">axes</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">N_QUBITS_LIST</span><span class="p">),</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">5</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">N_QUBITS_LIST</span><span class="p">),</span> <span class="mi">4</span><span class="p">))</span>
-    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">N_QUBITS_LIST</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span> <span class="n">axes</span> <span class="o">=</span> <span class="p">[</span><span class="n">axes</span><span class="p">]</span>
-
-    <span class="k">for</span> <span class="n">ax</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">axes</span><span class="p">,</span> <span class="n">N_QUBITS_LIST</span><span class="p">):</span>
-        <span class="n">N_states</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">**</span> <span class="n">n</span>
-        <span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">N_states</span><span class="p">)</span>
-        <span class="n">ax</span><span class="o">.</span><span class="n">bar</span><span class="p">(</span><span class="n">x</span> <span class="o">-</span> <span class="mf">0.3</span><span class="p">,</span> <span class="n">ideal_probs_all</span><span class="p">[</span><span class="n">n</span><span class="p">],</span>    <span class="mf">0.25</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'Ideal (statevec)'</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s1">'steelblue'</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.85</span><span class="p">)</span>
-        <span class="n">ax</span><span class="o">.</span><span class="n">bar</span><span class="p">(</span><span class="n">x</span><span class="p">,</span>        <span class="n">hw_results_raw</span><span class="p">[</span><span class="n">n</span><span class="p">],</span>     <span class="mf">0.25</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'QPU (raw)'</span><span class="p">,</span>        <span class="n">color</span><span class="o">=</span><span class="s1">'tomato'</span><span class="p">,</span>    <span class="n">alpha</span><span class="o">=</span><span class="mf">0.85</span><span class="p">)</span>
-        <span class="n">ax</span><span class="o">.</span><span class="n">bar</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mf">0.3</span><span class="p">,</span>  <span class="n">hw_results_zne</span><span class="p">[</span><span class="n">n</span><span class="p">],</span>     <span class="mf">0.25</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'QPU (ZNE)'</span><span class="p">,</span>        <span class="n">color</span><span class="o">=</span><span class="s1">'seagreen'</span><span class="p">,</span>  <span class="n">alpha</span><span class="o">=</span><span class="mf">0.85</span><span class="p">)</span>
-        <span class="n">tvd_zne</span> <span class="o">=</span> <span class="n">tvd</span><span class="p">(</span><span class="n">hw_results_zne</span><span class="p">[</span><span class="n">n</span><span class="p">],</span> <span class="n">ideal_probs_all</span><span class="p">[</span><span class="n">n</span><span class="p">])</span>
-        <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="sa">f</span><span class="s1">'n=</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s1"> qubits</span><span class="se">\n</span><span class="s1">TVD(ZNE)=</span><span class="si">{</span><span class="n">tvd_zne</span><span class="si">:</span><span class="s1">.3f</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-        <span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">'Basis state $|x\rangle$'</span><span class="p">)</span>
-        <span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s1">'Probability'</span><span class="p">)</span>
-        <span class="n">ax</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">fontsize</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
-        <span class="n">ax</span><span class="o">.</span><span class="n">set_ylim</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-
-    <span class="n">plt</span><span class="o">.</span><span class="n">suptitle</span><span class="p">(</span><span class="sa">f</span><span class="s1">'QOS Boolean Oracle — IBM </span><span class="si">{</span><span class="n">backend</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="se">\n</span><span class="s1">(M=</span><span class="si">{</span><span class="n">M_SAMPLES</span><span class="si">}</span><span class="s1"> samples, </span><span class="si">{</span><span class="n">SHOTS</span><span class="si">}</span><span class="s1"> shots/circuit)'</span><span class="p">,</span>
-                 <span class="n">fontsize</span><span class="o">=</span><span class="mi">11</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="mf">1.01</span><span class="p">)</span>
-    <span class="n">plt</span><span class="o">.</span><span class="n">tight_layout</span><span class="p">()</span>
-    <span class="n">plot_path</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">OUTPUT_DIR</span><span class="p">,</span> <span class="s1">'hardware_oracle_probs.pdf'</span><span class="p">)</span>
-    <span class="n">plt</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="n">plot_path</span><span class="p">,</span> <span class="n">bbox_inches</span><span class="o">=</span><span class="s1">'tight'</span><span class="p">)</span>
-    <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'Saved: </span><span class="si">{</span><span class="n">plot_path</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-
-    <span class="c1"># ── TVD vs n_qubits ──────────────────────────────────────────</span>
-    <span class="n">fig2</span><span class="p">,</span> <span class="n">ax2</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="mf">3.5</span><span class="p">))</span>
-    <span class="n">ns</span>     <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">summary</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
-    <span class="n">tvd_r</span>  <span class="o">=</span> <span class="p">[</span><span class="n">summary</span><span class="p">[</span><span class="n">n</span><span class="p">][</span><span class="s1">'tvd_raw'</span><span class="p">]</span>  <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">ns</span><span class="p">]</span>
-    <span class="n">tvd_z</span>  <span class="o">=</span> <span class="p">[</span><span class="n">summary</span><span class="p">[</span><span class="n">n</span><span class="p">][</span><span class="s1">'tvd_zne'</span><span class="p">]</span>  <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">ns</span><span class="p">]</span>
-    <span class="n">tvd_a</span>  <span class="o">=</span> <span class="p">[</span><span class="n">summary</span><span class="p">[</span><span class="n">n</span><span class="p">][</span><span class="s1">'tvd_aer_noisy'</span><span class="p">]</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">ns</span><span class="p">]</span>
-    <span class="n">ax2</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">ns</span><span class="p">,</span> <span class="n">tvd_r</span><span class="p">,</span> <span class="s1">'o--'</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s1">'tomato'</span><span class="p">,</span>   <span class="n">label</span><span class="o">=</span><span class="s1">'QPU raw'</span><span class="p">)</span>
-    <span class="n">ax2</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">ns</span><span class="p">,</span> <span class="n">tvd_z</span><span class="p">,</span> <span class="s1">'s-'</span><span class="p">,</span>  <span class="n">color</span><span class="o">=</span><span class="s1">'seagreen'</span><span class="p">,</span>  <span class="n">label</span><span class="o">=</span><span class="s1">'QPU ZNE'</span><span class="p">)</span>
-    <span class="n">ax2</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">ns</span><span class="p">,</span> <span class="n">tvd_a</span><span class="p">,</span> <span class="s1">'^:'</span><span class="p">,</span>  <span class="n">color</span><span class="o">=</span><span class="s1">'goldenrod'</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'Aer (noise model)'</span><span class="p">)</span>
-    <span class="n">ax2</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s1">'Number of qubits $n$'</span><span class="p">)</span>
-    <span class="n">ax2</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s1">'Total Variation Distance'</span><span class="p">)</span>
-    <span class="n">ax2</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s1">'QOS Oracle Circuit Fidelity vs Circuit Size'</span><span class="p">)</span>
-    <span class="n">ax2</span><span class="o">.</span><span class="n">legend</span><span class="p">()</span>
-    <span class="n">ax2</span><span class="o">.</span><span class="n">set_xticks</span><span class="p">(</span><span class="n">ns</span><span class="p">)</span>
-    <span class="n">ax2</span><span class="o">.</span><span class="n">grid</span><span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.3</span><span class="p">)</span>
-    <span class="n">plt</span><span class="o">.</span><span class="n">tight_layout</span><span class="p">()</span>
-    <span class="n">tvd_path</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">OUTPUT_DIR</span><span class="p">,</span> <span class="s1">'hardware_tvd_vs_n.pdf'</span><span class="p">)</span>
-    <span class="n">plt</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="n">tvd_path</span><span class="p">,</span> <span class="n">bbox_inches</span><span class="o">=</span><span class="s1">'tight'</span><span class="p">)</span>
-    <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'Saved: </span><span class="si">{</span><span class="n">tvd_path</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-<span class="k">else</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'Skipping hardware-only cell.'</span><span class="p">)</span>
-</pre></div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell-outputWrapper">
-<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
-</div>
-<div class="jp-OutputArea jp-Cell-outputArea">
-<div class="jp-OutputArea-child">
-<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>Skipping hardware-only cell.
-</pre>
-</div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=sec-paper-text">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
-</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="8.-Paper-Ready-Result-Summary">8. Paper-Ready Result Summary<a class="anchor-link" href="#8.-Paper-Ready-Result-Summary">¶</a></h2><p>Run this cell last to generate the LaTeX table snippet for Appendix B.</p>
-</div>
-</div>
-</div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=paper-summary">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [15]:</div>
-<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
-<div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="k">if</span> <span class="n">USE_HARDWARE</span> <span class="ow">and</span> <span class="n">backend</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'='</span><span class="o">*</span><span class="mi">60</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'HARDWARE RESULTS SUMMARY'</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'='</span><span class="o">*</span><span class="mi">60</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'Backend:      </span><span class="si">{</span><span class="n">backend</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'Shots/circuit: </span><span class="si">{</span><span class="n">SHOTS</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'ZNE factors:  </span><span class="si">{</span><span class="n">ZNE_FACTORS</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'M (QOS):      </span><span class="si">{</span><span class="n">M_SAMPLES</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">()</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">'n'</span><span class="si">:</span><span class="s2">&gt;4</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">'Fidelity(ZNE)'</span><span class="si">:</span><span class="s2">&gt;14</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">'TVD(ZNE)'</span><span class="si">:</span><span class="s2">&gt;10</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">'TVD(raw)'</span><span class="si">:</span><span class="s2">&gt;10</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'-'</span><span class="o">*</span><span class="mi">42</span><span class="p">)</span>
-    <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">N_QUBITS_LIST</span><span class="p">:</span>
-        <span class="n">s</span> <span class="o">=</span> <span class="n">summary</span><span class="p">[</span><span class="n">n</span><span class="p">]</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">n</span><span class="si">:</span><span class="s2">&gt;4</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">s</span><span class="p">[</span><span class="s1">'fidelity_zne'</span><span class="p">]</span><span class="si">:</span><span class="s2">&gt;14.4f</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">s</span><span class="p">[</span><span class="s1">'tvd_zne'</span><span class="p">]</span><span class="si">:</span><span class="s2">&gt;10.4f</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">s</span><span class="p">[</span><span class="s1">'tvd_raw'</span><span class="p">]</span><span class="si">:</span><span class="s2">&gt;10.4f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">()</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'--- LaTeX table snippet (Appendix B) ---'</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">r</span><span class="s1">'\begin</span><span class="si">{tabular}{cccc}</span><span class="s1">'</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">r</span><span class="s1">'\toprule'</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">r</span><span class="s1">'$n$ &amp; Fidelity (ZNE) &amp; TVD (ZNE) &amp; TVD (raw) </span><span class="se">\\</span><span class="s1">'</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">r</span><span class="s1">'\midrule'</span><span class="p">)</span>
-    <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">N_QUBITS_LIST</span><span class="p">:</span>
-        <span class="n">s</span> <span class="o">=</span> <span class="n">summary</span><span class="p">[</span><span class="n">n</span><span class="p">]</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2"> &amp; </span><span class="si">{</span><span class="n">s</span><span class="p">[</span><span class="s1">'fidelity_zne'</span><span class="p">]</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2"> &amp; </span><span class="si">{</span><span class="n">s</span><span class="p">[</span><span class="s1">'tvd_zne'</span><span class="p">]</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2"> &amp; </span><span class="si">{</span><span class="n">s</span><span class="p">[</span><span class="s1">'tvd_raw'</span><span class="p">]</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2"> </span><span class="se">\\\\</span><span class="s2">"</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">r</span><span class="s1">'\bottomrule'</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">r</span><span class="s1">'\end</span><span class="si">{tabular}</span><span class="s1">'</span><span class="p">)</span>
-<span class="k">else</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">'Skipping hardware-only cell.'</span><span class="p">)</span>
-</pre></div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell-outputWrapper">
-<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
-</div>
-<div class="jp-OutputArea jp-Cell-outputArea">
-<div class="jp-OutputArea-child">
-<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>Skipping hardware-only cell.
-</pre>
-</div>
+<p><strong>3 qubits: a real result.</strong> Random bits would reach a fidelity of about 0.50. The device reached 0.98.</p>
+<p><strong>4 qubits: no information.</strong> The ideal output of this truth table happens to be uniform, so random bits score 0.99 as well. The number says nothing about the device or the oracle.</p>
+<p>Both circuits used the phase of the averaged diagonal, scaled to unit size. That removes most of the sketching error, so the run tests a small phase oracle on hardware rather than sketching itself. Section 1 avoids both problems. It has not been run on a device yet.</p>
 </div>
 </div>
 </div>

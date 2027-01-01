@@ -1,4 +1,8 @@
+# Copyright 2026 Tommaso R. Marena
+# SPDX-License-Identifier: Apache-2.0
 """Headless executor for notebooks/ that patches Colab-only cells.
+
+    PYTHONPATH=src python scripts/run_notebooks_headless.py [--jobs 2] [name ...]
 
 Strategy:
   1. Copy each notebook to ``results/notebooks_executed/<name>.ipynb``.
@@ -14,19 +18,22 @@ Strategy:
 
 If a notebook fails, its traceback is captured in the executed .ipynb
 (`allow_errors=True`); a one-line summary is printed and added to
-``results/raw_data/notebook_run_log.txt``.
+``results/raw_data/notebook_run_log.txt``, and the exit code is 1.
 """
 
 from __future__ import annotations
 
-import json
+import argparse
 import os
 import re
 import sys
+import tempfile
 import time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import nbformat
+from jupyter_client import AsyncKernelManager
 from nbclient import NotebookClient
 from nbconvert import HTMLExporter
 
@@ -200,7 +207,7 @@ def patch_source(src: str) -> tuple[str, list[str]]:
         applied.append("USE_HARDWARE=False")
 
     # Headless: force SKIP_CV_SWEEP=True so the heavy IMDb CV sweep is skipped
-    # (it needs ~30 min CPU and times out in CI; see FIX-4).
+    # (it needs about 30 minutes of CPU time).
     if RE_SKIP_CV_FALSE.search(new_src):
         new_src = RE_SKIP_CV_FALSE.sub("SKIP_CV_SWEEP = True  # patched (headless)", new_src)
         applied.append("SKIP_CV_SWEEP=True")
@@ -256,10 +263,16 @@ def execute_notebook(nb_path: Path) -> dict:
 
     out_path = OUT_DIR / nb_path.name
     t0 = time.time()
+    # Local sockets, each in its own folder: kernels started at the same time
+    # can race for a TCP port.
+    sockets = tempfile.TemporaryDirectory(prefix="qos-nb-")
+    km = AsyncKernelManager(kernel_name="python3")
+    if sys.platform != "win32":
+        km.transport, km.ip = "ipc", str(Path(sockets.name) / "kernel")
     client = NotebookClient(
         nb,
+        km=km,
         timeout=CELL_TIMEOUT,
-        kernel_name="python3",
         allow_errors=True,
         resources={"metadata": {"path": str(nb_path.parent.resolve())}},
     )
@@ -268,6 +281,7 @@ def execute_notebook(nb_path: Path) -> dict:
         client.execute()
     except Exception as e:  # pragma: no cover -- surfaces kernel-level failures
         err = repr(e)
+    sockets.cleanup()
     dt = time.time() - t0
 
     nbformat.write(nb, str(out_path))
@@ -303,29 +317,44 @@ def execute_notebook(nb_path: Path) -> dict:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("names", nargs="*", help="notebook names without .ipynb (default: all)")
+    parser.add_argument("--jobs", type=int, default=1, help="notebooks to run at the same time")
+    args = parser.parse_args()
     nbs = sorted(NB_DIR.glob("*.ipynb"))
-    log_lines = []
-    summary = []
-    for nb in nbs:
-        print(f"\n=== {nb.name} ===")
-        meta = execute_notebook(nb)
-        status = "OK" if meta["n_err"] == 0 and not meta["exec_err"] else "FAIL"
-        line = (
-            f"{nb.name:42s}  {status:4s}  {meta['elapsed_s']:>6.1f}s  "
-            f"patches={meta['n_patched']}  errors={meta['n_err']}"
-        )
-        if meta["first_err"]:
-            line += f"  first_err={meta['first_err']!r}"
-        print(line)
-        log_lines.append(line)
-        summary.append(meta)
+    if args.names:
+        unknown = set(args.names) - {nb.stem for nb in nbs}
+        if unknown:
+            parser.error(f"no such notebook: {', '.join(sorted(unknown))}")
+        nbs = [nb for nb in nbs if nb.stem in args.names]
 
-    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    LOG_FILE.write_text("\n".join(log_lines) + "\n")
-    print(f"\nlog -> {LOG_FILE}")
-    n_fail = sum(1 for s in summary if s["n_err"] > 0 or s["exec_err"])
-    print(f"{len(summary) - n_fail}/{len(summary)} notebooks ran without cell errors.")
-    return 0
+    # Kernels start in notebooks/, so a relative PYTHONPATH would miss this
+    # checkout and silently run an installed copy of the package.
+    os.environ["PYTHONPATH"] = os.pathsep.join(
+        p for p in (str(Path("src").resolve()), os.environ.get("PYTHONPATH", "")) if p
+    )
+
+    n_fail = 0
+    log_lines = []
+    with ProcessPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+        for meta in pool.map(execute_notebook, nbs):
+            failed = bool(meta["n_err"] or meta["exec_err"])
+            n_fail += failed
+            line = (
+                f"{meta['name']:42s}  {'FAIL' if failed else 'OK':4s}  {meta['elapsed_s']:>6.1f}s  "
+                f"patches={meta['n_patched']}  errors={meta['n_err']}"
+            )
+            if meta["first_err"] or meta["exec_err"]:
+                line += f"  first_err={meta['first_err'] or meta['exec_err']!r}"
+            print(line, flush=True)
+            log_lines.append(line)
+
+    if not args.names:
+        LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        LOG_FILE.write_text("\n".join(log_lines) + "\n", encoding="utf-8")
+        print(f"log -> {LOG_FILE}")
+    print(f"{len(nbs) - n_fail}/{len(nbs)} notebooks ran without cell errors.")
+    return 1 if n_fail else 0
 
 
 if __name__ == "__main__":
