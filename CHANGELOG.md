@@ -27,6 +27,7 @@ results that do. [`archive/v1/README.md`](archive/v1/README.md) goes through the
 - `scripts/analyze_hardware_run.py`: the recorded IBM run next to a perfect device
   and random bits.
 - Notebook `02_results_walkthrough`.
+- A new paper draft in `paper/`, limited to what is proved or measured here.
 
 ### Changed (breaking)
 - `q_oracle_sketch_boolean_adaptive` draws a real pilot sample. It returns
@@ -53,6 +54,10 @@ results that do. [`archive/v1/README.md`](archive/v1/README.md) goes through the
 - `run_notebooks_headless.py` returned success when notebooks failed, and could run
   an installed copy of `qos` instead of this checkout.
 - Missing import in `examples/real_datasets/imdb/imdb_utils.py`.
+- The PCA sweep made dense copies of sparse data and ran out of memory on
+  20 Newsgroups.
+- The paper draft did not compile. CI now builds it, and runs the linter and the
+  type checker.
 
 ### Removed
 - The old modules and their tests, which are replaced by the ones above. They remain

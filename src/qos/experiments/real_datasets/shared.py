@@ -198,13 +198,12 @@ def run_pca_experiment(
         spaces = compute_space_metrics(X_filtered)
 
         try:
-            if hasattr(X_filtered, "toarray"):
-                X_dense = X_filtered.toarray()
-            else:
-                X_dense = np.asarray(X_filtered)
-            feature_dim = X_dense.shape[1]
+            # TruncatedSVD takes sparse input. A dense copy of the 20 Newsgroups
+            # matrix would need about 10 GB.
+            matrix = X_filtered if sp.issparse(X_filtered) else np.asarray(X_filtered)
+            feature_dim = matrix.shape[1]
             svd = TruncatedSVD(n_components=min(n_components, feature_dim - 1), random_state=42)
-            svd.fit_transform(X_dense)
+            svd.fit(matrix)
             variance = float(np.sum(svd.explained_variance_ratio_))
         except Exception as exc:
             tqdm.write(f"Skipping threshold={threshold} due to SVD error: {exc}")

@@ -96,7 +96,7 @@ Copies with their outputs are in `results/notebooks_executed/`.
 ## Reproduce
 
 ```bash
-pytest tests -n auto                                   # tests, about a minute
+pytest tests -n auto                                   # tests, about two minutes
 python scripts/generate_all_figures.py                 # CSV files, figures, tables
 PYTHONPATH=src python scripts/verify_publication_bundle.py  # the results still support the text
 python scripts/run_notebooks_headless.py --jobs 2      # notebooks
