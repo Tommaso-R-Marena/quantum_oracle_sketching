@@ -1,3 +1,8 @@
+# Copyright 2026 Haimeng Zhao and co-authors (original work)
+# Copyright 2026 Tommaso R. Marena (modifications)
+# SPDX-License-Identifier: Apache-2.0
+# Derived from qsvt.py in https://github.com/haimengzhao/quantum-oracle-sketching
+# and modified; see NOTICE.
 """QSVT application: transform block-encoded matrices via quantum signal processing.
 
 Provides efficient implementations for:
@@ -102,7 +107,7 @@ def apply_qsvt_imperfect(
         jnp.exp(1j * angle_set[0] * qsp_op_phase_pattern)
     )
 
-    for angle, U in zip(angle_set[1:], U_sequence):
+    for angle, U in zip(angle_set[1:], U_sequence, strict=True):
         circ = circ @ U * jnp.exp(1j * angle * qsp_op_phase_pattern)[None, :]
 
     return circ

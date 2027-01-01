@@ -1,3 +1,8 @@
+# Copyright 2026 Haimeng Zhao and co-authors (original work)
+# Copyright 2026 Tommaso R. Marena (modifications)
+# SPDX-License-Identifier: Apache-2.0
+# Derived from benchmark.py in https://github.com/haimengzhao/quantum-oracle-sketching
+# and modified; see NOTICE.
 """Synthetic benchmark suite for quantum oracle and state sketching.
 
 Provides vectorized benchmark runners and fitting utilities to extract
@@ -22,7 +27,7 @@ from qos.core.oracle_sketch import (
     q_oracle_sketch_matrix_element,
     q_oracle_sketch_matrix_row_index,
 )
-from qos.core.state_sketch import q_state_sketch_flat, q_state_sketch
+from qos.core.state_sketch import q_state_sketch, q_state_sketch_flat
 from qos.qsvt.angles import get_qsvt_angles
 from qos.utils.numerical import (
     random_flat_vector,
@@ -294,13 +299,13 @@ def fit_sample_complexity(
 ) -> dict[str, float]:
     """Fit the ansatz ``M = C * dim^alpha / epsilon^beta`` via log-space least squares.
 
-    BUG-7: ``exclude_dims`` omits the listed dimensions from the regression
+    ``exclude_dims`` omits the listed dimensions from the regression
     (e.g. a pre-asymptotic ``N=1024`` row-index point at ``M <= 1e6``) while
     callers may still PLOT those points. The fit is done in log-space, which
     avoids the spurious low-residual minimum that a raw-scale ``curve_fit``
-    falls into when the data span many orders of magnitude (BUG-6).
+    falls into when the data span many orders of magnitude.
     """
-    excluded = set(int(d) for d in (exclude_dims or []))
+    excluded = {int(d) for d in (exclude_dims or [])}
     num_samples_list: list[float] = []
     dims_list: list[float] = []
     errors_list: list[float] = []
@@ -308,7 +313,7 @@ def fit_sample_complexity(
     for dim, dim_results in results.items():
         if int(dim) in excluded:
             continue
-        for unit_num_samples, res in dim_results.items():
+        for res in dim_results.values():
             num_samples_list.append(res["num_samples"])
             dims_list.append(dim_transform(dim))
             errors_list.append(res["error_mean"])
@@ -367,7 +372,7 @@ def plot_benchmark_results(
         num_samples_arr = []
         error_mean_arr = []
         error_std_arr = []
-        for unit_num_samples, res in dim_results.items():
+        for res in dim_results.values():
             num_samples_arr.append(res["num_samples"])
             error_mean_arr.append(res["error_mean"])
             error_std_arr.append(res["error_std"])

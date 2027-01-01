@@ -5,8 +5,7 @@ dataset on first call and caches it locally.
 
 URL: https://archive.ics.uci.edu/ml/datasets/Molecular+Biology+(Splice-junction+Gene+Sequences)
 
-This is a novel dataset not studied in Zhao et al. (2025) — labelled
-as Marena 2026 in the paper.
+Zhao et al. (arXiv:2604.07639) do not use this dataset.
 
 Preprocessing:
   - One-hot encode each nucleotide position (60 positions x 4 nucleotides
@@ -17,6 +16,7 @@ from __future__ import annotations
 
 import os
 import urllib.request
+
 import numpy as np
 import scipy.sparse as sp
 
@@ -94,9 +94,6 @@ def load_splice(
     X = sp.csr_matrix((data, (rows, cols)), shape=(n_samples, n_features))
 
     y_raw = np.array(labels, dtype=np.int64)
-    if binary:
-        y = (y_raw == 0).astype(np.int64)  # EI=1, everything else=0
-    else:
-        y = y_raw
+    y = (y_raw == 0).astype(np.int64) if binary else y_raw  # binary: EI=1, rest=0
 
     return X, y

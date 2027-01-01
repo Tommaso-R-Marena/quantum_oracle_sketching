@@ -1,3 +1,8 @@
+# Copyright 2026 Haimeng Zhao and co-authors (original work)
+# Copyright 2026 Tommaso R. Marena (modifications)
+# SPDX-License-Identifier: Apache-2.0
+# Derived from real_datasets/ in https://github.com/haimengzhao/quantum-oracle-sketching
+# and modified; see NOTICE.
 """Dorothea drug-discovery classification experiment."""
 
 from __future__ import annotations
@@ -7,7 +12,6 @@ import os
 import sys
 
 import numpy as np
-from tqdm import tqdm
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -25,7 +29,7 @@ def load_dorothea_data(data_dir="./data_cache/dorothea", feature_dim=100000):
         if not os.path.exists(data_path):
             raise FileNotFoundError(f"Data file not found: {data_path}")
         row_ind, col_ind, data_val = [], [], []
-        with open(data_path, "r") as f:
+        with open(data_path) as f:
             for r, line in enumerate(f):
                 indices = [int(x) for x in line.strip().split()]
                 for c in indices:
@@ -92,7 +96,7 @@ def run_svm():
 
 
 def run_pca():
-    from shared import run_pca_experiment, plot_pca_results
+    from shared import plot_pca_results, run_pca_experiment
     X, y = load_dorothea_data()
     results = run_pca_experiment(
         X, y,

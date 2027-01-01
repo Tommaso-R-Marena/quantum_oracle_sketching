@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
 
-import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
-from tqdm import tqdm
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -67,7 +64,7 @@ def run_svm():
 
 
 def run_pca():
-    from shared import run_pca_experiment, plot_pca_results
+    from shared import plot_pca_results, run_pca_experiment
     X_all_raw, y_all = load_imdb_data()
     results = run_pca_experiment(
         X_all_raw,

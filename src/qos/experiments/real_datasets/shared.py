@@ -17,9 +17,9 @@ from tqdm import tqdm
 from qos.experiments.plotting import (
     COLORS,
     LABELS,
+    LINEWIDTH_MARKER,
     MARKERS,
     MARKERSIZE,
-    LINEWIDTH_MARKER,
     add_text_annotations,
     finalize_accuracy_plot,
     get_sorted_arrays,
@@ -284,7 +284,7 @@ def plot_pca_results(
     plt.figure(figsize=(3.5, 3.5))
     for k in keys:
         data = sorted(
-            zip(results["variance_recovered"], results[f"space_{k}"]),
+            zip(results["variance_recovered"], results[f"space_{k}"], strict=True),
             key=lambda item: item[1],
         )
         x_vals = np.array([d[0] for d in data])

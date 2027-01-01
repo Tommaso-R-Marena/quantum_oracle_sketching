@@ -1,3 +1,8 @@
+# Copyright 2026 Haimeng Zhao and co-authors (original work)
+# Copyright 2026 Tommaso R. Marena (modifications)
+# SPDX-License-Identifier: Apache-2.0
+# Derived from qsvt.py in https://github.com/haimengzhao/quantum-oracle-sketching
+# and modified; see NOTICE.
 """Polynomial generators and angle computation for QSVT.
 
 Extends ``pyqsp`` with domain-restricted Chebyshev fitting and improved
@@ -7,7 +12,7 @@ numerical stability for high-degree polynomials.
 from __future__ import annotations
 
 import logging
-from typing import Callable
+from collections.abc import Callable
 
 import jax.numpy as jnp
 import numpy as np

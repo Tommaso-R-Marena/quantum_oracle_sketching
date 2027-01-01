@@ -7,7 +7,6 @@ import pytest
 from jax import random
 
 from qos.primitives.amplification import amplitude_amplification
-from qos.utils.numerical import is_hermitian, is_unitary
 
 
 def test_amplitude_amplification_exact():

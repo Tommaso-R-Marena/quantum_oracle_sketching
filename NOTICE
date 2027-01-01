@@ -1,0 +1,44 @@
+quantum_oracle_sketching
+Copyright 2026 Tommaso R. Marena (modifications and additions)
+
+This product is a modified version of "Quantum Oracle Sketching (QOS)"
+  https://github.com/haimengzhao/quantum-oracle-sketching
+by Haimeng Zhao and co-authors, the code accompanying
+  H. Zhao, A. Zlokapa, H. Neven, R. Babbush, J. Preskill, J. R. McClean and
+  H.-Y. Huang, "Exponential quantum advantage in processing massive classical
+  data", arXiv:2604.07639 (2026).
+The original is licensed under the Apache License, Version 2.0, and so is this
+work (see LICENSE). It is an independent derivative; the original authors have
+not reviewed or endorsed it.
+
+Files derived from the original (restructured into a package, and modified)
+---------------------------------------------------------------------------
+This repository                                       Original file
+src/qos/core/oracle_sketch.py                         qos.py
+src/qos/core/state_sketch.py                          qos.py
+src/qos/core/sampling.py                              qos_sampling.py
+src/qos/qsvt/angles.py, src/qos/qsvt/transform.py     qsvt.py
+src/qos/primitives/amplification.py                   primitives.py
+src/qos/utils/numerical.py                            utils.py
+src/qos/data/generation.py                            data_generation.py
+src/qos/experiments/benchmark.py                      benchmark.py
+src/qos/experiments/plotting.py                       real_datasets/imdb_svm.py,
+                                                      real_datasets/pbmc68k_svm.py
+examples/real_datasets/imdb/imdb_utils.py             real_datasets/imdb_utils.py
+examples/real_datasets/dorothea/run.py                real_datasets/dorothea_utils.py
+examples/real_datasets/pbmc68k/run.py                 real_datasets/pbmc68k_utils.py
+examples/real_datasets/splice/run.py                  real_datasets/splice_utils.py
+notebooks/01_qos_quickstart.ipynb                     notebooks/01_qos_quickstart.ipynb
+
+The main changes to these files are: packaging under src/qos, type annotations
+and docstrings, configuration through qos.config, input guards, and the
+additional functions listed in CONTRIBUTIONS.md.
+
+The real-dataset experiments repeat experiments designed by the original
+authors, also where the code itself was written separately.
+
+Files that are new in this repository
+-------------------------------------
+src/qos/core/channel.py, src/qos/theory/, src/qos/primitives/noise_model.py,
+the noise, forrelation, kernel and non-IID benchmarks and the real_datasets
+loaders in src/qos/experiments/, the other files in examples/, scripts/, tests/, paper/, docs/ and the remaining notebooks.

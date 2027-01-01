@@ -1,9 +1,14 @@
+# Copyright 2026 Haimeng Zhao and co-authors (original work)
+# Copyright 2026 Tommaso R. Marena (modifications)
+# SPDX-License-Identifier: Apache-2.0
+# Derived from utils.py in https://github.com/haimengzhao/quantum-oracle-sketching
+# and modified; see NOTICE.
 """Numerical helpers, random generators, and block-encoding utilities."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
-from typing import Iterator
 from os import devnull
 
 import jax
@@ -12,7 +17,6 @@ from jax import random
 
 from qos.config import complex_dtype, int_dtype, real_dtype
 
-
 # ---------------------------------------------------------------------------
 # Context managers
 # ---------------------------------------------------------------------------
@@ -20,9 +24,12 @@ from qos.config import complex_dtype, int_dtype, real_dtype
 @contextmanager
 def suppress_stdout_stderr() -> Iterator[tuple[object, object]]:
     """A context manager that redirects stdout and stderr to devnull."""
-    with open(devnull, "w") as fnull:
-        with redirect_stderr(fnull) as err, redirect_stdout(fnull) as out:
-            yield (err, out)
+    with (
+        open(devnull, "w") as fnull,
+        redirect_stderr(fnull) as err,
+        redirect_stdout(fnull) as out,
+    ):
+        yield (err, out)
 
 
 # ---------------------------------------------------------------------------

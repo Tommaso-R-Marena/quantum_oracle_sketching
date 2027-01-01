@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import urllib.request
+
 import numpy as np
 import scipy.sparse as sp
 

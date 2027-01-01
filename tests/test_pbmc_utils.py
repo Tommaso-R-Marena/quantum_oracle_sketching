@@ -39,8 +39,9 @@ def test_adata_is_preprocessed_detects_hvg_column():
 
 
 def test_preprocess_counts_skips_renormalize_on_scaled_data():
-    from qos.experiments.real_datasets.pbmc68k.pbmc_utils import _preprocess_counts
     import pandas as pd
+
+    from qos.experiments.real_datasets.pbmc68k.pbmc_utils import _preprocess_counts
 
     X = np.array([[-0.5, 1.2, 0.0], [0.3, -1.1, 0.8]])
 
@@ -73,8 +74,9 @@ def test_preprocess_counts_skips_renormalize_on_scaled_data():
 
 
 def test_binarise_labels_finds_cd14_in_bulk_labels():
-    from qos.experiments.real_datasets.pbmc68k.pbmc_utils import _binarise_labels
     import pandas as pd
+
+    from qos.experiments.real_datasets.pbmc68k.pbmc_utils import _binarise_labels
 
     class _Obs:
         columns = ["bulk_labels"]
@@ -96,10 +98,10 @@ def test_binarise_labels_finds_cd14_in_bulk_labels():
 def test_load_pbmc68k_reduced_fallback_runs_without_nan():
   """Smoke test: reduced fallback must not re-normalize into NaNs."""
   pytest.importorskip("scanpy")
-  from qos.experiments.real_datasets.pbmc68k.pbmc_utils import load_pbmc68k
-
   # Force fallback by breaking scvelo import inside loader.
   import builtins
+
+  from qos.experiments.real_datasets.pbmc68k.pbmc_utils import load_pbmc68k
 
   real_import = builtins.__import__
 

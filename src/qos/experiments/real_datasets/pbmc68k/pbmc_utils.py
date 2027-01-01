@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import warnings
+from typing import Any
 
 import numpy as np
 
@@ -49,9 +50,13 @@ def _adata_is_preprocessed(adata) -> bool:
     + ``log1p`` on that object produces NaNs and breaks HVG selection.
     """
     var = getattr(adata, "var", None)
-    if var is not None and hasattr(var, "columns") and "highly_variable" in var.columns:
-        if bool(var["highly_variable"].any()):
-            return True
+    if (
+        var is not None
+        and hasattr(var, "columns")
+        and "highly_variable" in var.columns
+        and bool(var["highly_variable"].any())
+    ):
+        return True
     import scipy.sparse as sp
 
     X = adata.X
@@ -76,7 +81,7 @@ def _run_leiden(adata) -> None:
         sc.tl.leiden(adata)
 
 
-def _preprocess_counts(adata, n_top_genes: int, *, min_genes: int = 200) -> object:
+def _preprocess_counts(adata, n_top_genes: int, *, min_genes: int = 200) -> Any:
     """Standard count-matrix preprocessing for PBMC loaders."""
     import scanpy as sc
 
@@ -120,7 +125,7 @@ def _load_pbmc68k_scvelo(cache_dir: str):
 def load_pbmc3k(
     cache_dir: str | None = None,
     n_top_genes: int = 500,
-) -> tuple[object, np.ndarray]:
+) -> tuple[Any, np.ndarray]:
     """Return (adata, labels) for the PBMC3k dataset (2,700 cells).
 
     Downloads ~7 MB via scanpy on first call. Runs in ~5 seconds on A100.
@@ -156,7 +161,7 @@ def load_pbmc3k(
 def load_pbmc68k(
     cache_dir: str | None = None,
     n_top_genes: int = 1000,
-) -> tuple[object, np.ndarray]:
+) -> tuple[Any, np.ndarray]:
     """Return (adata, labels) for the full PBMC68k dataset (~68k cells).
 
     Primary source: ``scvelo.datasets.pbmc68k()`` (public, ~118 MB download,
