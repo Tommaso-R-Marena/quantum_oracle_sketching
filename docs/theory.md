@@ -121,6 +121,12 @@ coherences multiply, and `c` becomes `c^Q`. The error then grows as `Q · 2 pi^2
 to first order, so the count `2 pi^2 N Q^2 / epsilon` over all queries
 (Theorem D.13) is attained too.
 
+**Other work.** A [preprint by Sepulveda-Jimenez](https://doi.org/10.5281/zenodo.19985473)
+(May 2026, Theorem 3.3) states the bound `pi^2 N/M` for the same channel and norm. That is
+too small by up to a factor of two. For `N = K = 8` and `M = 400` it gives 0.197, and
+the exact value is 0.313. `tests/test_channel.py` confirms this by simulating the
+protocol.
+
 ## 3. What sparsity does and does not buy
 
 Suppose `f` has only `K << N` ones and the data is uniform on all `N` inputs.
@@ -211,6 +217,8 @@ For small `p` the best choice is `M ~ pi sqrt(N/p)`, and the bound there is
 `6e-8` per sample, far below the error rates of today's hardware, so a useful
 sketch needs error correction. This is a statement about the bound, for one simple
 noise model.
+
+The scaling `epsilon^2 / N` was noted before, in the preprint cited in section 2.
 
 ---
 

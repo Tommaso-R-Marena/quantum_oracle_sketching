@@ -155,3 +155,14 @@ def test_edge_cases():
         boolean_diamond_distance(4, 5, 10)
     with pytest.raises(ValueError, match="positive"):
         boolean_coherences(4, 0)
+
+
+def test_simulated_protocol_exceeds_half_the_bound():
+    """The error can pass pi^2 N/M, so that value is not an upper bound."""
+    n, m, runs = 8, 400, 100_000
+    counts = np.random.default_rng(1).multinomial(m, np.full(n, 1 / n), size=runs)
+    phases = np.exp(1j * np.pi * n / m * counts)  # f = 1 everywhere
+    rho = phases.T @ phases.conj() / (runs * n)  # input: uniform superposition
+    simulated = np.abs(np.linalg.eigvalsh(rho - np.full((n, n), 1 / n))).sum()
+    assert simulated == pytest.approx(boolean_diamond_distance(n, n, m), rel=0.01)
+    assert simulated > 1.5 * np.pi**2 * n / m

@@ -77,8 +77,9 @@ readout of a trained model and the effect of noise.
 
 The tools are standard: the analysis of averaged random gates goes back to the
 mixing lemma~\cite{hastings2017turning,campbell2017shorter} and randomised
-compiling of Hamiltonian evolution~\cite{campbell2019random}. All statements were
-also checked numerically. The code extends that of Zhao et al.~\cite{qoscode}.
+compiling of Hamiltonian evolution~\cite{campbell2019random}. Explicit sample bounds are
+also known for the related task of simulating a Hamiltonian given as copies of a
+quantum state~\cite{go2024sample}. All statements were also checked numerically. The code extends that of Zhao et al.~\cite{qoscode}.
 
 \section{The averaged sketch}
 \label{sec:channel}
@@ -181,6 +182,14 @@ $t=\pi N$, so the bound on the error is $2\pi^2N/M$. By \cref{cor:tight} the con
 $2$ cannot be replaced by a smaller one that works for all $N$ and $K$. This concerns
 their sketch. Their Theorem~D.14 shows that the order of the bound is optimal for all
 methods. \Cref{fig:error} and \cref{tab:samples} show how close the two are.
+
+A preprint on the same method~\cite{sepulveda2026optimality} states the bound
+$\pi^2N/M\,(1+o(1))$ for the averaged channel in the same norm. By \cref{cor:tight}
+this is too small by up to a factor of two. For $N=K=8$ and $M=400$ it gives $0.197$,
+while the exact value is $0.313$, which a simulation of the protocol confirms. The
+smaller value is correct, to leading order, for $2\lVert\mathbb EV-U\rVert$, where $V$
+is the random unitary of one run. That quantity misses the loss of coherence between
+two ones of~$f$.
 
 Two remarks. First, one run of the sketch is much less accurate than the average: its
 phases fluctuate by $\pi\sqrt{(1-1/N)N/M}$, so its error falls as $M^{-1/2}$. Second, if $Q$
@@ -319,7 +328,8 @@ commutes with unitary gates, so the total error is at most
 For small $p$ the best number of samples is close to $\pi\sqrt{N/p}$, with error bound
 $4\pi\sqrt{Np}$. More data then makes the result worse. Error $\eps$ is guaranteed only
 if $p$ is below about $\eps^2/(16\pi^2N)$, which is $6\times10^{-8}$ for $N=1024$ and
-$\eps=0.1$. Useful sketches will need error correction.
+$\eps=0.1$. The scaling $\eps^2/N$ was noted before~\cite{sepulveda2026optimality}; the
+bound above adds the constants. Useful sketches will need error correction.
 
 \section{Discussion}
 
