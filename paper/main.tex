@@ -52,7 +52,9 @@ rotate the phase, in opposite directions, the averaged channel is exactly a mixt
 the oracle and a measurement of the input. This takes up to four times fewer samples,
 and the error can be subtracted from estimates without knowing~$f$. We prove that no
 protocol that acts only on the sampled input saves more than about one further sample
-per input. The main proofs of this part are checked in Lean. We also ask whether a sparse function
+per input. For large~$N$ the same limit holds for every device whose memory has $o(N)$
+qubits, whatever it stores. The sketch extends to real-valued and noisy data. Much of
+this part is checked in Lean. We also ask whether a sparse function
 needs fewer samples. On uniform data it does not: every method needs about
 $N\ln(1/\eps)$ samples even if $K=1$, and storing the ones that appear is nearly
 optimal. Finally, we give the exact variance of the interferometric classical shadow
@@ -78,7 +80,9 @@ The constant can be improved by changing the sketch. \Cref{sec:symmetric} descri
 variant that needs $\pi^2/(2\eps)$ samples per input for diamond error~$\eps$, up to a small constant,
 instead of $2\pi^2/\eps$. \Cref{thm:lower} shows that no protocol that acts
 only on the sampled input can do better by more than $1.23$ samples per input, for errors
-up to about~$1.2$.
+up to about~$1.2$. \Cref{thm:memory} removes the restriction: a device may store samples
+or anything else, and still gains nothing beyond this if its memory is $o(N)$ qubits.
+\Cref{prop:phases} treats real-valued data.
 
 \Cref{sec:sparse} turns to functions with few ones. It is tempting to expect that
 the number of samples scales with the number of ones $K$ instead of $N$. We show
@@ -88,7 +92,10 @@ readout of a trained model and the effect of noise.
 
 The tools are standard: the analysis of averaged random gates goes back to the
 mixing lemma~\cite{hastings2017turning,campbell2017shorter} and randomised
-compiling of Hamiltonian evolution~\cite{campbell2019random}. Explicit sample bounds are
+compiling of Hamiltonian evolution~\cite{campbell2019random}. Granet and
+Dreyer~\cite{granet2024continuous} found that gates of a fixed angle at Poisson distributed
+times give the exact evolution times a known factor; related random angles appear
+in~\cite{koczor2024probabilistic,kiumi2025tepai}. Our modified sketch rests on the same fact. Explicit sample bounds are
 also known for the related task of simulating a Hamiltonian given as copies of a
 quantum state~\cite{go2024sample}. All statements were also checked numerically. The code extends that of Zhao et al.~\cite{qoscode}.
 
@@ -255,7 +262,8 @@ $m_x$ are independent Poisson variables with mean $\lambda$. The average of
 $\e^{\iu s_x\alpha m_x}$ is
 $\exp(\lambda(\e^{\iu s_x\alpha}-1))=\iu s_x\e^{-\lambda(1-\cos\alpha)}$. For $x\ne y$
 the entry $\rho_{xy}$ is therefore multiplied by $(\iu s_x)(-\iu s_y)c=c\,s_xs_y$, and
-diagonal entries are unchanged. This is \eqref{eq:mixture}. For the norm, let
+diagonal entries are unchanged. This is \eqref{eq:mixture}. (The factor
+$\e^{-\pi\tan(\alpha/2)}$ is that of equation~(10) in~\cite{granet2024continuous}.) For the norm, let
 $Z=\sum_x\e^{2\pi\iu x/N}\ketbra xx$. Then $\mathcal D$ is the average of the $N$
 channels $\rho\mapsto Z^kU\rho U^\dagger Z^{-k}$, and $k=0$ gives $\mathcal U$. So
 $\mathcal D-\mathcal U$ is $1-\frac1N$ times a difference of two channels. The
@@ -400,20 +408,140 @@ For fixed $Q$ and small $\eps$ this is about $\pi^2NQ^2/(2\eps)$, which the symm
 sketch reaches. Queries made at the same time can share samples, and the proposition
 does not apply to them.
 
-\paragraph{Scope.} An address-local device does not remember samples for later. With
-$N$ bits of memory one can store $f$ from about $N\ln(1/\eps)$ samples, far fewer than
-$\pi^2N/(2\eps)$. Whether a device with little memory can beat the symmetric
-sketch is open. Two conditions are easy to relax. If exactly $M$ samples are available,
+\paragraph{Scope.} Two conditions are easy to relax. If exactly $M$ samples are available,
 draw a Poisson number with mean $M-\sqrt{2M\ln(1/\eta)}$, which exceeds $M$ with
 probability at most $\eta$. If labels are flipped with known probability $\eta$, choose
 $\lambda(1-2\eta)\sin\alpha=\pi/2$. Then \eqref{eq:mixture} still holds, and the sample
 count grows by about $(1-2\eta)^{-2}$.
 
+\subsection{Real-valued and noisy data}
+
+Let the samples be pairs $(x,w)$ with uniform $x$ and $w\in[-1,1]$, where $w$ may be random
+for given $x$ and has mean $v(x)$. The target is the phase gate
+$V_\Phi=\sum_x\e^{\iu\Phi v(x)}\ketbra xx$ with a chosen $\Phi>0$. For a sample $(x,w)$ rotate
+the phase of $x$ by $+\beta$ with probability $(1+w)/2$ and by $-\beta$ otherwise.
+
+\begin{proposition}\label{prop:phases}
+Let $\lambda\sin\beta=\Phi$ and $c=\e^{-2\lambda(1-\cos\beta)}=\e^{-2\Phi\tan(\beta/2)}$.
+For every $v$ and every noise in $w$, the averaged channel is
+$\rho\mapsto c\,V_\Phi\rho V_\Phi^\dagger+(1-c)\mathcal D(\rho)$. Diamond error $\eps$ takes
+exactly $\lambda=\Phi^2/\ell+\ell/4$ samples per input if $\ell\le2\Phi$. If
+$\Phi\le\frac\pi2$ and $\ell<1$, every address-local protocol that reaches error $\eps$ for all
+$v\in\{-1,1\}^N$ needs $\lambda\ge\Phi^2/\ell-1$.
+\end{proposition}
+\begin{proof}
+The mean phase factor of one sample is $\cos\beta+\iu v\sin\beta$. Over a Poisson number of
+samples this becomes $\exp(\lambda(\cos\beta-1)+\iu\lambda v\sin\beta)=\sqrt c\,\e^{\iu\Phi v}$.
+The form of the channel and its error follow as in \cref{prop:symmetric}. With
+$u=\tan(\beta/2)=\ell/(2\Phi)$, $\lambda=\Phi(1+u^2)/(2u)=\Phi^2/\ell+\ell/4$.
+For the lower bound, repeat the proof of \cref{thm:lower} with
+$d_x=\frac12(\e^{-\iu\Phi}\psi_x^{+}+\e^{\iu\Phi}\psi_x^{-})$. The two terms obey the speed
+limit from $\e^{-\iu\Phi}r$ and $\e^{\iu\Phi}r$. These are at angle $2\Phi$, so the angles $g,g'$
+from $d_x$ to them satisfy $g+g'\ge2\Phi$. As before,
+$\lVert d_x\rVert\le\e^{-\Phi^2/(2(L+1))}$ for all $L\ge\lambda$ with $L+1\ge\Phi^2$, and the
+average over the signs gives $(1-\frac1N)(1-\e^{-\Phi^2/(L+1)})\le\frac\eps2$.
+\end{proof}
+
+The phase gate of a conditional mean is thus built directly from noisy samples, and the
+noise does not affect their number. For such data the leading term $2\Phi^2N/\eps$ agrees with
+Theorem~D.12 of~\cite{zhao2026exponential}; the factor of four above comes from centring the
+labels $0$ and $1$.
+
+\subsection{Devices with a small memory}
+\label{sec:memory}
+
+An address-local device does not remember samples for later. With $N$ bits of memory one can
+store $f$ from about $N\ln(1/\eps)$ samples, far fewer than $\pi^2N/(2\eps)$. We now show that a
+small memory does not help if $N$ is large. Let the device have $S$ qubits in total, where the input register and
+classical bits count. It may apply any channel to all of them for each sample and in between.
+The number of samples is again Poisson with mean $\lambda N$.
+
+\begin{theorem}\label{thm:memory}
+Suppose that such a device is within diamond distance $\eps$ of the phase oracle for every~$f$. Let $n$ be an
+integer with $p=1-\e^{-\lambda/n}\le\frac18$, and put $L=\max(\frac{np}{1-4p},\frac32)$ and
+$b=\sqrt{2\ln(2)\,S/N}$. Then
+\begin{equation}
+  1-\frac\eps2\le\e^{-\pi^2/(4(L+1))}+2\kappa,\qquad
+  \kappa=\frac{nb\,(1+\sqrt p+np)}{\sqrt{1-p}}+\frac2N .
+  \label{eq:memory}
+\end{equation}
+\end{theorem}
+
+\begin{corollary}\label{cor:memory}
+Fix $\eps\le\frac65$ and let $S/N\to0$. Then
+$\lambda\ge\pi^2/\big(4\ln\frac1{1-\eps/2}\big)-1-o(1)$.
+\end{corollary}
+\begin{proof}
+For bounded $\lambda$ let $n\to\infty$ so slowly that $nb\to0$. Then $p\to0$, $np\to\lambda$ and $\kappa\to0$.
+\end{proof}
+
+By \eqref{eq:rate} the symmetric sketch is therefore optimal among all devices with $o(N)$ qubits, up to about one sample per
+input. For fixed $\eps$, the memory needed to beat it is of order $N$.
+
+\begin{proof}[Proof of \cref{thm:memory}]
+Cut the data into $n$ batches with a mean of $\lambda/n$ samples per input. A batch contains a given
+input with probability $p$, independently for all inputs and batches. Feed in half of a maximally
+entangled state with a reference register $R$, and let $\rho_j$ be the state of $R$ and the device after $j$ batches.
+We use the Bures distance $B=\sqrt{2-2F}$ with $F(\rho,\sigma)=\tnorm{\sqrt\rho\sqrt\sigma}$. It is
+a metric and does not grow under channels~\cite{watrous2018theory}.
+
+\emph{Batches look alike.} Fix $f$ and a batch $j$. Let $A_x$ say whether it contains $x$, and let
+$\rho^{x,0},\rho^{x,1}$ be the state after the batch given $A_x$. The state of $R$ does not depend on $A=(A_x)_x$, so the
+mutual information of $A$ with $R$ and the device is at most $2S\ln2$. As the $A_x$ are independent, it is at least the
+sum of their separate informations. Relative entropy is at least $-2\ln F\ge B^2$, so
+\begin{equation}
+  \sum_x\Big[(1-p)B(\rho^{x,0},\rho_{j+1})^2+p\,B(\rho^{x,1},\rho_{j+1})^2\Big]\le2S\ln2=b^2N .
+  \label{eq:information}
+\end{equation}
+Call the two distances $B^0_j$ and $B^1_j$. Their averages over $x$ are at most $b/\sqrt{1-p}$ and $b/\sqrt p$.
+
+\emph{The run that never sees $x$.} Let $\sigma_j$ be the state after $j$ batches given that none contained $x$. It
+does not depend on $f(x)$, and $B(\sigma_j,\rho_j)\le E_j=\sum_{i<j}B^0_i$. Apply batch $j$ to $\sigma_j$, given that it contains $x$ and given that it does not.
+Comparing both results with $\rho_{j+1}$ shows that they are at distance at most $J_j=E_j+B^1_j+E_{j+1}$.
+
+\emph{Purification.} Describe a batch without $x$ by an isometry $V_j$ into the device and an environment,
+and a batch with $x$ and label $a$ by an isometry $W_j^a$. Let $\chi_j$ be the
+purification of $\sigma_j$ produced by the $V_j$. By Uhlmann's theorem some unitary $C_j^a$ on the environment brings
+$C_j^aW_j^a\chi_j$ within $J_j$ of $\chi_{j+1}=V_j\chi_j$. Insert it whenever a batch contains $x$. This changes nothing that the
+device does. For each pattern of batches with and without $x$, the final vector $\xi$ is now within the sum of the $J_j$
+over the batches with $x$ of the same vector $\chi_n$. The mean of this sum is $\eta=p\sum_jJ_j$.
+
+\emph{Speed limit.} Average $\xi$ over the patterns. In the branch where $R$ contains $x$, each batch maps the mean vector $\psi$
+to $(1-p)V_j\psi+p\,C_j^aW_j^a\psi$. The first term is an isometry that does not depend on the label. The second is
+not longer than $p\lVert\psi\rVert$. If such a step turns $\psi$ by the angle $s$ relative to $V_j\psi$, then $\ln\lVert\psi\rVert$ drops by at least
+$(1-4p)s^2/(2p)$, by elementary geometry. The proof of \cref{thm:lower} applies with $\lambda$ replaced by $np/(1-4p)$. Half the difference
+of the normalised mean vectors for the two labels has length at most $\beta=\e^{-\pi^2/(8(L+1))}$.
+
+\emph{One input.} The fidelity $F_f$ with the ideal output is the mean of $\lVert\phi\rVert^2$, where
+$\phi=N^{-1/2}\sum_zs_z\braket{z,z}{\xi}$ is a vector of the environment. Write $\lVert\phi\rVert^2=\sum_x\langle\phi,N^{-1/2}s_x\braket{x,x}{\xi}\rangle$ and use the
+description above for the term of $x$. Replace $\phi$ by its value $\phi'$ for $\chi_n$ without the summand $z=x$. This costs at most $(\eta+\frac1N)/N$.
+The rest is linear in $\xi$, and $\phi'$ is the same for both labels. Averaged over the label of $x$, the term is at most
+$(\lVert\phi'\rVert\beta+\eta+\frac1N)/N$, where $\eta$ is averaged too. Moreover $\lVert\phi'\rVert\le\sqrt{F_f}+E_n+\frac1N$.
+
+\emph{Sum.} Sum over $x$ and average over $f$. By \eqref{eq:information} the mean of $E_j$ is at most $jb/\sqrt{1-p}$, and that of $\eta$ is at most
+$n\sqrt p\,b+pn^2b/\sqrt{1-p}$. So the mean fidelity satisfies $\bar F\le\beta\sqrt{\bar F}+\kappa\le\frac12(\beta^2+\bar F)+\kappa$, that is, $\bar F\le\beta^2+2\kappa$.
+Diamond error $\eps$ for every $f$ implies $\bar F\ge1-\frac\eps2$.
+\end{proof}
+
+\Cref{tab:memory} shows that \eqref{eq:memory} is weak until $N$ exceeds $S$ by many orders of magnitude. For small $\eps$ the
+proof needs $S\ll\eps^6N$. On the other hand, a device that learns $f$ in blocks of $S$ inputs needs about $(N^2/S)\ln(1/\eps)$ samples,
+which beats the sketch once $S$ is above order $\eps N\ln(1/\eps)$. We do not know what happens in between.
+
+\begin{table}[t]
+  \centering
+  \caption{Samples per input that every device with $S$ qubits needs for diamond error $\eps$, from \cref{thm:memory} with the best $n$.}
+  \label{tab:memory}
+  \small
+  \input{../results/tables/table_memory.tex}
+\end{table}
+
 \paragraph{Formal proofs.} We verified the following in Lean~4 with
 Mathlib~\cite{moura2021lean,mathlib2020}: \eqref{eq:mixture} and the upper bound on its
 diamond error, the sample counts \eqref{eq:rate}, the identity~\eqref{eq:cancel}, the
 bound $1-c^Q$, \cref{thm:lower}, and the product bound used in
-\cref{prop:manyqueries}. The normal form of the Kraus operators is part of the
+\cref{prop:manyqueries}. For \cref{prop:phases} we verified the channel, the upper bound on its error and the bound on
+$\lVert d_x\rVert$. For \cref{thm:memory} we verified the last three steps of the proof and the addition of
+distances in the step before; \eqref{eq:information}, its consequences and Uhlmann's theorem are assumptions there. The normal form of the Kraus operators is part of the
 definition of a protocol there. The rest of \cref{prop:manyqueries}
 and the sample counts for error cancellation are proved only on paper.
 
@@ -536,11 +664,12 @@ bound above adds the constants. Useful sketches will need error correction.
 
 For Boolean functions and uniform samples, the sample bound of Zhao et al.\ describes
 their sketch almost exactly. Using both labels saves a factor of up to four, and among
-protocols that act only on the sampled input there is almost nothing left to gain.
-Further savings must come from elsewhere: memory, a better data source, a function with
+protocols that act only on the sampled input there is almost nothing left to gain. For
+large $N$ the same holds for every device with $o(N)$ qubits of memory.
+Further savings must come from elsewhere: a memory of order $N$, a better data source, a function with
 structure that can be learned, or a goal that needs less than the full oracle. The main
-open question is whether a device with little memory, but without the restriction to
-address-local gates, can do better. Others are the exact error for general phases and
+open question is how much memory is needed when $\eps$ is small: \cref{thm:memory} excludes
+a gain for $S\ll\eps^6N$, and learning in blocks gives one for $S\gg\eps N\ln(1/\eps)$. Another is the exact error for
 non-uniform sources.
 
 \paragraph{Code and data.} The library, scripts and data are at

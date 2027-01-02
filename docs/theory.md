@@ -13,10 +13,12 @@ numbers with a letter (D.12, D.14, F.16) refer to that paper.
 | 5 | Readout with an interferometric shadow: exact variance | `qos.theory.interferometric_shadow` |
 | 6 | Noise: best sample count and threshold | `qos.primitives.noise_model` |
 | 7 | A modified sketch: four times fewer samples, an error that can be subtracted, and a matching lower bound | `qos.core.symmetric_sketch`, [`lean/`](../lean/README.md) |
+| 8 | The same sketch for real-valued and noisy data | `qos.core.phase_sketch`, `lean/` |
+| 9 | No device with a small memory does better, if `N` is large | `qos.core.memory_bound`, partly in `lean/` |
 
-Sections 1, 2, 6 and 7 and the exact variance in Section 5 were derived here. The
-arguments are short and use standard tools. They have been checked numerically
-(see `tests/`), and the core of Section 7 is proved in Lean. Nothing here has been
+Sections 1, 2 and 6 to 9 and the exact variance in Section 5 were derived here; Section 7
+says what was known before. The arguments use standard tools. They have been checked
+numerically (see `tests/`), and the core of Sections 7 and 8 and part of Section 9 are proved in Lean. Nothing here has been
 peer reviewed.
 
 **Setting.** `f: {0..N-1} -> {0,1}` has `K` ones. A sample is a pair `(x, f(x))`
@@ -364,8 +366,7 @@ Queries made at the same time can share samples, so this says nothing about them
 **What is not covered.**
 - *Shared memory.* A device that remembers samples for later is not address-local. With
   about `N` bits it can store `f` from about `N ln(1/epsilon)` samples, far fewer than
-  `pi^2 N/(2 epsilon)`. With little memory, whether anything beats the symmetric sketch is
-  open.
+  `pi^2 N/(2 epsilon)`. Section 9 shows that a small memory does not help.
 - *A fixed number of samples.* With `M` samples at hand, draw a Poisson number with mean
   `M - sqrt(2 M ln(1/eta))`. It exceeds `M` with probability at most `eta`.
 - *Wrong labels.* If each label is flipped with known probability `eta`, choose `alpha`
@@ -376,12 +377,176 @@ Queries made at the same time can share samples, so this says nothing about them
 **Machine-checked proofs.** The folder [`lean/`](../lean/README.md) contains proofs in
 Lean 4 of the formula and the error bound of Proposition 3, the sample count, the
 subtraction identity for one query, the bound `1 - c^Q`, Theorem 4, and the step "the
-factors multiply" in Proposition 5. The README there says which statement is which, and
+factors multiply" in Proposition 5. They also cover Proposition 6 and part of Theorem 7 below. The README there says which statement is which, and
 what was only proved on paper.
 
-**Is it new?** A search in January 2027 found no earlier statement of these results. The
-ingredients are standard: Poisson sampling, error cancellation and the geometry of
-contractions.
+**Is it new?** One ingredient is not. Granet and Dreyer
+([npj Quantum Information 10, 82, 2024](https://arxiv.org/abs/2308.03694)) apply gates of a
+fixed angle at Poisson distributed times and get the exact time evolution times a known
+factor, `exp(-2 t sum_n |c_n| tan(tau_n/2))` in their equation (10). The factor
+`exp(-pi tan(alpha/2))` in Proposition 3 is the same formula in our setting. Koczor, Morton
+and Benjamin ([2024](https://arxiv.org/abs/2305.19881)) and Kiumi and Koczor
+([2025](https://arxiv.org/abs/2410.16850)) use related random angles. They treat a known
+Hamiltonian and estimates of expectation values. Our searches in January 2027 found no
+earlier statement of the rest: the use for sketching with the gain of up to four, the
+averaged channel as a mixture with a measurement and its diamond error, the lower bounds
+of Theorems 4 and 7, and Proposition 5. The searches were short, and a specialist may know more.
+
+## 8. Real-valued and noisy data
+
+Samples are now pairs `(x, w)` with uniform `x` and `-1 <= w <= 1`. The value `w` may be
+random for given `x`, as in regression. Let `v(x)` be its mean. The target is the phase
+gate `|x> -> exp(i Phi v(x)) |x>` for a chosen `Phi > 0`. For a sample `(x, w)` turn the
+phase of `x` by `+beta` with probability `(1 + w)/2` and by `-beta` otherwise. The number of
+samples is Poisson with mean `lambda N`.
+
+**Proposition 6.** Let `lambda sin(beta) = Phi` and `c = exp(-2 lambda (1 - cos beta))`, which
+equals `exp(-2 Phi tan(beta/2))`. The averaged channel is exactly
+
+    c · (phase gate) + (1 - c) · (measure the input register),
+
+for all means `v` and every kind of noise in `w`. Its diamond error is `2 (1 - c)(1 - 1/N)`, and
+error `epsilon` takes exactly `lambda = Phi^2/l + l/4` samples per input if `l <= 2 Phi`, with `l`
+as in Section 7.
+
+*Proof.* One sample of `x` multiplies the amplitude of `x` by a phase with mean
+`(1 + v)/2 · exp(i beta) + (1 - v)/2 · exp(-i beta) = cos(beta) + i v sin(beta)`. Over a Poisson
+number of samples this becomes
+
+    exp(lambda (cos(beta) - 1 + i v sin(beta))) = sqrt(c) exp(i Phi v).
+
+Different inputs are independent, so the entry `(x, y)` is multiplied by
+`c exp(i Phi (v(x) - v(y)))`, and the diagonal does not change. The error is computed as in
+Proposition 3. For the count, `l = 2 Phi tan(beta/2)` and
+`sin(beta) = 2u/(1 + u^2)` with `u = tan(beta/2) = l/(2 Phi)` give `lambda = Phi/sin(beta) = Phi^2/l + l/4`. ∎
+
+So the phase gate of a conditional mean `E[w|x]` can be built straight from noisy samples,
+without estimating the mean first. The noise has no effect on the sample count, because the
+coin already has the largest possible variance. Boolean data are the case `w = (-1)^f(x)`,
+`Phi = pi/2`. For real-valued data the leading term `2 Phi^2 N/epsilon` is the same as in Theorem
+D.12 of Zhao et al. The factor of four in Section 7 comes from centring the labels `0, 1`.
+New here are the exact channel and the next bound.
+
+**Lower bound.** Let `0 < Phi <= pi/2` and `l < 1`. Every address-local protocol with diamond
+error at most `epsilon` for all `v(x) = ±1` needs `lambda >= Phi^2/l - 1`.
+
+*Proof.* As for Theorem 4, with `d = (exp(-i Phi) psi(+1) + exp(i Phi) psi(-1))/2`. The two vectors
+obey the speed limit from `exp(-i Phi) r` and `exp(i Phi) r`, which are at angle `2 Phi`. So the
+angles `g`, `g'` between `d` and these two satisfy `g + g' >= 2 Phi`. As in (c),
+`|d| <= exp(-Phi^2/(2 (L + 1)))` for every `L >= lambda` with `L + 1 >= Phi^2`. The average (d) then gives
+`(1 - 1/N)(1 - exp(-Phi^2/(L + 1))) <= epsilon/2`. If `lambda < Phi^2/l - 1`, some
+`L < Phi^2/l - 1` is allowed, which contradicts this. ∎
+
+For larger `Phi` the bound with `pi/2` still applies, but it is no longer close to the sketch.
+
+## 9. Devices with a small memory
+
+Section 7 leaves open whether a device can do better if it stores a few samples, or anything
+else, for later. For large `N` it cannot.
+
+**The model.** The device has `S` qubits in all. The input register and classical bits
+count. For each sample it applies any channel to all of its memory, depending on the sample
+and the time. It may do anything between samples. The number of samples is Poisson with
+mean `lambda N`. The limit `S` has to hold only at `n` moments, the ends of the batches
+below.
+
+**Theorem 7.** Let such a device have diamond error at most `epsilon` for every `f`. Take any integer
+`n` with `p = 1 - exp(-lambda/n) <= 1/8`. Then
+
+    1 - epsilon/2 <= exp(-pi^2/(4 (L + 1))) + 2 kappa,
+
+    L = max(n p/(1 - 4p), 3/2),    b = sqrt(2 ln(2) S/N),
+    kappa = n b (1 + sqrt(p) + n p)/sqrt(1 - p) + 2/N.
+
+**Corollary.** Fix `epsilon` with `epsilon/2 <= 3/5` and let `S/N -> 0` as `N` grows. Then every such device needs at least
+`pi^2/(4 l) - 1 - o(1)` samples per input, where `l = ln(1/(1 - epsilon/2))`. The symmetric sketch
+uses `pi^2/(4 l) + l/4`.
+
+So with any memory of `o(N)` qubits the symmetric sketch is optimal up to about one sample per
+input. With about `N` bits this is no longer true (Section 3). For fixed `epsilon` the memory
+that is needed to beat the sketch is therefore of order `N`.
+
+*Proof of the corollary.* Let `n` grow so slowly that `n b -> 0`. Then `p -> 0`, `n p -> lambda`,
+`L -> max(lambda, 3/2)` and `kappa -> 0` for bounded `lambda`. ∎
+
+*Proof of Theorem 7.* Cut the data into `n` batches of `lambda/n` samples per input. A batch contains
+a given input with probability `p`, independently for different inputs and batches. Feed
+in half of a maximally entangled state with a reference register `R`. Let `rho_j` be the state
+of `R` and the device after `j` batches. Distances are Bures distances `B`, with
+`B^2 = 2 - 2F` and `F(rho, sigma) = ||sqrt(rho) sqrt(sigma)||_1`. They satisfy the triangle
+inequality and do not grow under channels.
+
+(a) *A small memory does not know what was in the batch.* Fix `f` and a batch `j`. Let `A_x` say
+whether the batch contains `x`, and let `rho^(x,0)`, `rho^(x,1)` be the state after the batch given
+`A_x`. The state of `R` does not depend on `A = (A_x)`, so `I(A : R, device) = I(A : device | R)`,
+which is at most `2 ln 2 · S`. The `A_x` are independent, so their separate informations add up to no more
+than this. Relative entropy is at least `-2 ln F >= B^2`. Hence
+
+    sum_x [ (1 - p) B(rho^(x,0), rho_(j+1))^2 + p B(rho^(x,1), rho_(j+1))^2 ] <= 2 ln(2) S = b^2 N.
+
+Write `B0_j(f,x)` and `B1_j(f,x)` for the two distances. By Cauchy-Schwarz their averages over `x` are
+at most `b/sqrt(1 - p)` and `b/sqrt(p)`.
+
+(b) *The run that never sees `x`.* Let `sigma_j` be the state after `j` batches given that none of them
+contained `x`. It does not depend on `f(x)`. By the triangle inequality
+`B(sigma_j, rho_j) <= E_j`, where `E_j = B0_0 + ... + B0_(j-1)`. Now let batch `j` act on `sigma_j`, once
+given that it contains `x` and once given that it does not. The two results are at distance at most
+`J_j = E_j + B1_j + E_(j+1)`, by comparing both with `rho_(j+1)`.
+
+(c) *Vectors.* Describe a batch without `x` by an isometry `V_j` from the device to the device and an
+environment, and a batch with `x` and label `a` by an isometry `W_j^a`. Let `chi_j` be the purification
+of `sigma_j` that the `V_j` produce. By Uhlmann's theorem there is a unitary `C_j^a` on the environment such
+that `C_j^a W_j^a chi_j` is within `J_j` of `V_j chi_j = chi_(j+1)`. Insert these unitaries whenever a batch
+contains `x`. They act on the environment only, so they change nothing that the device does. For
+each pattern of batches with and without `x`, the final vector is then within the sum of the
+`J_j` over the batches with `x` of the same vector `chi_n`. On average this is at most
+`eta = p sum_j J_j`.
+
+(d) *Speed limit.* Average the vectors over the patterns. In the branch where `R` contains `x`, each
+batch maps the mean vector `psi` to `(1 - p) V psi + p C W^a psi`. The first map is the same for both
+labels and preserves lengths and angles. The second does not lengthen. This is the
+situation of Theorem 4 (b) in discrete steps. A step turns the vector by an angle `s` only if
+`ln |psi|` drops by at least `(1 - 4p) s^2/(2p)`. So (b) and (c) of that proof hold with
+`n p/(1 - 4p)` in place of `lambda`. Half the difference of the mean vectors for the two labels has
+length at most `beta = exp(-pi^2/(8 (L + 1)))`.
+
+(e) *One input.* The fidelity with the ideal output is `|c|^2`, averaged over patterns, where
+`c = N^(-1/2) sum_z s_z <z,z|final vector>` is a vector of the environment. Split it as
+`sum_x <c, N^(-1/2) s_x <x,x|final vector>>` and use the description (c) for the term of `x`. Replace `c` by
+its value for `chi_n` without the summand `z = x`, called `c'`. This costs at most `(eta + 1/N)/N`. What remains
+is linear in the final vector, and `c'` is the same for both labels. Averaged over the label of `x`, the
+term is at most `(|c'| beta + eta + 1/N)/N`, with `eta` averaged over the label as well. By (b),
+`|c'| <= sqrt(F_f) + E_n + 1/N`, where `F_f` is the fidelity for `f`.
+
+(f) *Sum.* Sum over `x` and average over `f`. Let `F` be the mean fidelity. With (a), the mean of `E_j` is at most
+`j b/sqrt(1 - p)`, so the mean of `eta` is at most `n sqrt(p) b + p n^2 b/sqrt(1 - p)`. Therefore
+
+    F <= beta sqrt(F) + kappa <= (beta^2 + F)/2 + kappa,
+
+which gives `F <= beta^2 + 2 kappa`. Diamond error `epsilon` for every `f` implies `F >= 1 - epsilon/2`. ∎
+
+**How large must `N` be?** Very large. The bound is weak until `N` exceeds `S` by many orders of
+magnitude. Samples per input that every device needs (`memory_rate_lower_bound`):
+
+| Diamond error | Qubits | `N = 2^40` | `N = 2^50` | `N = 2^60` | `N = 2^70` | Symmetric sketch |
+|---|---|---|---|---|---|---|
+| 0.5 | 100 | 5.8 | 7.2 | 7.5 | 7.6 | 8.6 |
+| 0.5 | 10,000 | 4.1 | 6.5 | 7.3 | 7.5 | 8.6 |
+| 0.1 | 100 | 14.4 | 30.3 | 42.3 | 46.1 | 48.1 |
+| 0.1 | 10,000 | 7.2 | 19.3 | 35.3 | 44.2 | 48.1 |
+
+(From `results/raw_data/symmetric_sketch_memory.csv`.)
+
+As `epsilon` gets smaller, the proof needs `S` well below `epsilon^6 N` to give the leading term
+`pi^2/(2 epsilon)` (take `n = lambda/p` with a small fixed `p`). This power comes from adding up
+distances in (b) and is probably far from optimal. In the other direction, a device that learns `f` block by block, `S` inputs at a time,
+needs about `(N^2/S) ln(1/epsilon)` samples. That beats the sketch once `S` is above order
+`epsilon N ln(1/epsilon)`. What happens in between is open.
+
+**Checks.** `tests/test_memory_bound.py` builds random devices with a memory qubit, some of which store
+labels, and confirms (a) to (f) one by one with explicit purifications. These devices are far
+too small for the final bound to say anything. In Lean, `memory_bound` proves (d), (e) and (f), and the part
+of (c) that adds up the distances. The estimates (a) and (b) and Uhlmann's theorem enter there as assumptions.
 
 ---
 

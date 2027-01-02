@@ -12,3 +12,5 @@ import QOS.Queries
 import QOS.Algorithms
 import QOS.Windows
 import QOS.Optimal
+import QOS.Phases
+import QOS.Memory

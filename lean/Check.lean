@@ -16,3 +16,8 @@ import QOS
 #print axioms QOS.sketch_algorithm
 #print axioms QOS.windows_le
 #print axioms QOS.exists_protocol_sharp
+#print axioms QOS.realSketch_output
+#print axioms QOS.realSketch_error
+#print axioms QOS.Protocol.phase_signal_le
+#print axioms QOS.meanRun_bound
+#print axioms QOS.memory_bound

@@ -25,10 +25,12 @@ CSV_NAMES = (
     "sparse_strategy_costs", "walsh_learning", "shadow_readout", "noise_tradeoff",
     "noise_optimum", "noise_threshold", "ibm_qpu_baselines", "symmetric_sketch_error",
     "symmetric_sketch_costs", "symmetric_sketch_grover",
+    "symmetric_sketch_memory",
 )
 TABLE_NAMES = (
     "summary.md", "table_sample_complexity.tex", "table_sparse_costs.tex",
     "table_noise_threshold.tex", "table_symmetric_costs.tex",
+    "table_memory.tex",
 )
 
 
@@ -55,6 +57,7 @@ def failed_claims() -> list[str]:
     device = data["ibm_qpu_baselines"].set_index("n")
     new, new_costs = data["symmetric_sketch_error"], data["symmetric_sketch_costs"]
     grover = data["symmetric_sketch_grover"]
+    memory = data["symmetric_sketch_memory"]
     large_k = tight[tight["K"] >= 2]
     claims = {
         "averaged error falls as 1/M":
@@ -74,6 +77,10 @@ def failed_claims() -> list[str]:
         "the symmetric sketch is within 1.23 samples per input of the lower bound":
             (new["symmetric"] >= new["lower_bound"]).all()
             and (new_costs["symmetric"] - new_costs["lower_bound"]).between(1, 1.23).all(),
+        "no device with a small memory gets far below the symmetric sketch for large N":
+            (memory["every_device"] < memory["symmetric"]).all()
+            and memory.groupby(["epsilon", "qubits"])["every_device"].is_monotonic_increasing.all()
+            and (memory["every_device"] / memory["symmetric"])[memory["log2_N"] == 70].min() > 0.85,
         "subtracting the error removes the bias in Grover search":
             ((grover["corrected"] - grover["ideal"]).abs() < 4 * grover["standard_error"]).all()
             and (grover["ideal"] - grover["plain"]).min() > 10 * grover["standard_error"].min(),

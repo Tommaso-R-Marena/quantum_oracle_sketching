@@ -13,8 +13,8 @@ Neven, Babbush, Preskill, McClean and Huang in
 This repository started as a fork of
 [their code](https://github.com/haimengzhao/quantum-oracle-sketching) and has been
 changed substantially. It is packaged as a Python library (`qos`) on JAX. It adds an exact error analysis, a
-variant of the sketch that needs up to four times fewer samples, with proofs checked in
-Lean, a study of what sparsity buys, a working shadow readout, and a noise analysis. It is independent
+variant of the sketch that needs up to four times fewer samples, a proof that small memories
+cannot do better, with the main parts checked in Lean, a study of what sparsity buys, a working shadow readout, and a noise analysis. It is independent
 work and has not been reviewed or endorsed by the original authors.
 
 > **Version 2 withdraws the main claims of version 1** (the `N/K`, `Q^(1/k)` and
@@ -31,7 +31,9 @@ random, and we want the phase oracle `(-1)^f`. Errors are diamond distances.
 | How accurate is the sketch? | There is an exact formula. For large `M` and `K >= 2` the error is `(1 - 1/K) · 2π²N/M`. |
 | Can the bound of Zhao et al. (Theorem D.12) be improved? | Not for their sketch: the exact error approaches the bound as `K` grows. At `N = 2^20`, `K = N/2` and error 0.1 it needs 97.5% of the bound. |
 | Is there a better sketch? | Yes. Rotate for both labels, in opposite directions. This needs about `π²/(2ε)` samples per input instead of `2π²/ε`. |
-| Can that be improved further? | By at most 1.23 samples per input (for errors up to about 1.2), for protocols that act only on the sampled input. A device that stores samples can do better; with little memory the question is open. |
+| Can that be improved further? | By at most 1.23 samples per input (for errors up to about 1.2), for protocols that act only on the sampled input. |
+| Can a device that stores samples do better? | Not with a small memory. For a fixed error and `o(N)` qubits, classical bits included, the same limit holds as `N` grows. The bound needs a very large `N` to be useful. With about `N` bits a device does better. |
+| Does it work for noisy or real-valued data? | Yes. The phase `exp(iΦ·E[w\|x])` can be built from noisy samples `(x, w)`, and the noise costs no extra samples. |
 | Can the remaining error be removed? | From estimates, yes. The new sketch is exactly a mixture of the perfect oracle and a measurement, so its effect can be subtracted without knowing `f`. |
 | Does it take fewer samples if `f` is sparse? | Not on uniform data. Any method needs about `N ln(1/ε)` samples, even for `K = 1`. |
 | What helps when `f` is sparse? | Remembering the ones. About `N ln(K/δ)` samples and `K log₂N` bits give an exact oracle for any number of uses. |
@@ -44,9 +46,11 @@ random, and we want the phase oracle `(-1)^f`. Errors are diamond distances.
 
 ![Error of both sketches with the lower bound, and a Grover search with and without the correction](results/figures/symmetric_sketch.png)
 
-These results are not in the original paper. The proofs are short and in
+These results are not in the original paper. The proofs are in
 [`docs/theory.md`](docs/theory.md). They are tested numerically but not peer reviewed.
-The main theorems about the new sketch are also [checked in Lean 4](lean/README.md).
+The main theorems about the new sketch are also [checked in Lean 4](lean/README.md); of the
+memory bound, only the second half is. The new sketch rests on a fact about Poisson distributed gates
+found by [Granet and Dreyer](https://arxiv.org/abs/2308.03694).
 
 ## Install
 
@@ -136,7 +140,7 @@ compared with it. The notebook lists the differences.
 ## Layout
 
 ```
-src/qos/core/         state and oracle sketches, exact channel, symmetric sketch
+src/qos/core/         state and oracle sketches, exact channel, symmetric sketch, memory bound
 src/qos/qsvt/         quantum singular value transformation
 src/qos/primitives/   amplitude amplification, noise model
 src/qos/theory/       sample bounds, partitioning, learning, shadow readout

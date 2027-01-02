@@ -164,77 +164,111 @@ lemma cos_le_exp {x : ℝ} (h0 : 0 ≤ x) (hπ : x ≤ π) : cos x ≤ exp (-x ^
     exact this
   · exact (cos_nonpos_of_pi_div_two_le_of_le h.le (by linarith)).trans (exp_pos _).le
 
+/-- A vector that obeys the speed limit from `a` has a bounded component along any `d`. -/
+lemma component_bound {lam : ℝ} (hlam : 0 ≤ lam) {d a ψ : V}
+    (hψ : ∀ q : ℝ, 0 ≤ q → ‖ψ‖ ≤ exp (-q * angle a ψ + q ^ 2 * lam / 2)) :
+    inner ℝ d ψ ≤ ‖d‖ * exp (-(angle d a) ^ 2 / (2 * (lam + 1))) := by
+  set s := lam + 1 with hs
+  have hs0 : 0 < s := by linarith
+  rw [← cos_angle_mul_norm_mul_norm]
+  rcases le_or_gt (cos (angle d ψ)) 0 with hc | hc
+  · have : cos (angle d ψ) * (‖d‖ * ‖ψ‖) ≤ 0 := mul_nonpos_of_nonpos_of_nonneg hc (by positivity)
+    exact this.trans (by positivity)
+  set q := angle d a / s with hq
+  have hq0 : 0 ≤ q := div_nonneg (angle_nonneg _ _) hs0.le
+  have tri := angle_le_angle_add_angle d ψ a
+  rw [angle_comm ψ a] at tri
+  have hcos := cos_le_exp (angle_nonneg d ψ) (angle_le_pi d ψ)
+  calc cos (angle d ψ) * (‖d‖ * ‖ψ‖) = ‖d‖ * (cos (angle d ψ) * ‖ψ‖) := by ring
+    _ ≤ ‖d‖ * (exp (-(angle d ψ) ^ 2 / 2) * exp (-q * angle a ψ + q ^ 2 * lam / 2)) := by
+        gcongr; exact hψ q hq0
+    _ ≤ ‖d‖ * exp (-(angle d a) ^ 2 / (2 * s)) := by
+        rw [← exp_add]
+        gcongr
+        have e : -(angle d a) ^ 2 / (2 * s) = -q * angle d a + q ^ 2 * s / 2 := by
+          rw [hq]; field_simp; ring
+        rw [e, hs]
+        nlinarith [sq_nonneg (q - angle d ψ), mul_le_mul_of_nonneg_left tri hq0]
+
+/-- The mean of two bell curves is largest halfway. -/
+lemma bell_sum_le {s Φ g₀ g₁ : ℝ} (hΦ : 0 ≤ Φ) (hs : Φ ^ 2 ≤ s) (hs0 : 0 < s) (h1 : 0 ≤ g₁)
+    (h : 2 * Φ ≤ g₀ + g₁) :
+    (exp (-g₀ ^ 2 / (2 * s)) + exp (-g₁ ^ 2 / (2 * s))) / 2 ≤ exp (-Φ ^ 2 / (2 * s)) := by
+  -- it is enough to treat `g₁ = 2 * Φ - g₀`
+  have mono : ∀ a b : ℝ, 0 ≤ a → a ≤ b → exp (-b ^ 2 / (2 * s)) ≤ exp (-a ^ 2 / (2 * s)) := by
+    intro a b ha hab
+    gcongr
+  have main : ∀ u : ℝ, (exp (-(Φ + u) ^ 2 / (2 * s)) + exp (-(Φ - u) ^ 2 / (2 * s))) / 2 ≤
+      exp (-Φ ^ 2 / (2 * s)) := by
+    intro u
+    have e0 : exp (-(Φ + u) ^ 2 / (2 * s)) = exp (-Φ ^ 2 / (2 * s)) * exp (-u ^ 2 / (2 * s)) *
+        exp (-(Φ * u / s)) := by
+      rw [← exp_add, ← exp_add]; congr 1; field_simp; ring
+    have e1 : exp (-(Φ - u) ^ 2 / (2 * s)) = exp (-Φ ^ 2 / (2 * s)) * exp (-u ^ 2 / (2 * s)) *
+        exp (Φ * u / s) := by
+      rw [← exp_add, ← exp_add]; congr 1; field_simp; ring
+    have hch : cosh (Φ * u / s) ≤ exp (u ^ 2 / (2 * s)) := by
+      refine (cosh_le_exp_half_sq _).trans (exp_le_exp.mpr ?_)
+      rw [div_pow, div_div, div_le_div_iff₀ (by positivity) (by positivity)]
+      nlinarith [mul_nonneg (mul_nonneg (sq_nonneg u) hs0.le) (sub_nonneg.mpr hs)]
+    rw [e0, e1]
+    have one : exp (-u ^ 2 / (2 * s)) * exp (u ^ 2 / (2 * s)) = 1 := by
+      rw [← exp_add]; simp [neg_div]
+    rw [cosh_eq] at hch
+    have := mul_le_mul_of_nonneg_left hch
+      (mul_pos (exp_pos (-Φ ^ 2 / (2 * s))) (exp_pos (-u ^ 2 / (2 * s)))).le
+    rw [mul_assoc _ _ (exp (u ^ 2 / (2 * s))), one, mul_one] at this
+    linarith
+  rcases le_total g₀ (2 * Φ) with hg | hg
+  · have m := main (g₀ - Φ)
+    rw [show Φ + (g₀ - Φ) = g₀ by ring, show Φ - (g₀ - Φ) = 2 * Φ - g₀ by ring] at m
+    have := mono (2 * Φ - g₀) g₁ (by linarith) (by linarith)
+    linarith
+  · have m := main Φ
+    rw [show Φ + Φ = 2 * Φ by ring, sub_self] at m
+    have a := mono (2 * Φ) g₀ (by linarith) hg
+    have b := mono 0 g₁ le_rfl h1
+    linarith
+
+/-- Two vectors that obey the speed limit from two directions which are `2 * Φ` apart cannot
+have a long mean. -/
+lemma two_label_bound {r₀ r₁ ψ₀ ψ₁ : V} {lam Φ : ℝ} (hlam : 0 ≤ lam) (hΦ : 0 ≤ Φ)
+    (hΦ2 : Φ ^ 2 ≤ lam + 1) (hang : ∀ d : V, 2 * Φ ≤ angle d r₀ + angle d r₁)
+    (h0 : ∀ q : ℝ, 0 ≤ q → ‖ψ₀‖ ≤ exp (-q * angle r₀ ψ₀ + q ^ 2 * lam / 2))
+    (h1 : ∀ q : ℝ, 0 ≤ q → ‖ψ₁‖ ≤ exp (-q * angle r₁ ψ₁ + q ^ 2 * lam / 2)) :
+    ‖(1 / 2 : ℝ) • (ψ₀ + ψ₁)‖ ≤ exp (-Φ ^ 2 / (2 * (lam + 1))) := by
+  set d := (1 / 2 : ℝ) • (ψ₀ + ψ₁) with hd
+  rcases eq_or_ne d 0 with hz | hne
+  · rw [hz, norm_zero]; exact (exp_pos _).le
+  have c0 := component_bound hlam (d := d) h0
+  have c1 := component_bound hlam (d := d) h1
+  have hsum : ‖d‖ ^ 2 = (inner ℝ d ψ₀ + inner ℝ d ψ₁) / 2 := by
+    rw [← inner_add_right, ← real_inner_self_eq_norm_sq]
+    conv_lhs => rw [hd, inner_smul_right, ← hd]
+    ring
+  have hdpos : 0 < ‖d‖ := norm_pos_iff.mpr hne
+  have hbell := bell_sum_le hΦ hΦ2 (by linarith) (angle_nonneg d r₁) (hang d)
+  refine le_trans ?_ hbell
+  refine le_of_mul_le_mul_left ?_ hdpos
+  nlinarith
+
 /-- Two vectors that start together and obey the speed limit cannot both point away from
 each other and stay long. -/
 lemma half_difference_bound {ref ψ₀ ψ₁ : V} {lam : ℝ} (hlam : 3 / 2 ≤ lam)
     (h0 : ∀ q : ℝ, 0 ≤ q → ‖ψ₀‖ ≤ exp (-q * angle ref ψ₀ + q ^ 2 * lam / 2))
     (h1 : ∀ q : ℝ, 0 ≤ q → ‖ψ₁‖ ≤ exp (-q * angle ref ψ₁ + q ^ 2 * lam / 2)) :
     ‖(1 / 2 : ℝ) • (ψ₀ - ψ₁)‖ ≤ exp (-π ^ 2 / (8 * (lam + 1))) := by
-  set d := (1 / 2 : ℝ) • (ψ₀ - ψ₁) with hd
-  rcases eq_or_ne d 0 with hz | hne
-  · rw [hz, norm_zero]; exact (exp_pos _).le
-  set s := lam + 1 with hs
-  have hs0 : 0 < s := by linarith
-  -- a vector obeying the speed limit from `a` has a bounded component along `d`
-  have comp : ∀ (a ψ : V), (∀ q : ℝ, 0 ≤ q → ‖ψ‖ ≤ exp (-q * angle a ψ + q ^ 2 * lam / 2)) →
-      inner ℝ d ψ ≤ ‖d‖ * exp (-(angle d a) ^ 2 / (2 * s)) := by
-    intro a ψ hψ
-    rw [← cos_angle_mul_norm_mul_norm]
-    rcases le_or_gt (cos (angle d ψ)) 0 with hc | hc
-    · have : cos (angle d ψ) * (‖d‖ * ‖ψ‖) ≤ 0 := mul_nonpos_of_nonpos_of_nonneg hc (by positivity)
-      exact this.trans (by positivity)
-    set q := angle d a / s with hq
-    have hq0 : 0 ≤ q := div_nonneg (angle_nonneg _ _) hs0.le
-    have tri := angle_le_angle_add_angle d ψ a
-    rw [angle_comm ψ a] at tri
-    have hcos := cos_le_exp (angle_nonneg d ψ) (angle_le_pi d ψ)
-    calc cos (angle d ψ) * (‖d‖ * ‖ψ‖) = ‖d‖ * (cos (angle d ψ) * ‖ψ‖) := by ring
-      _ ≤ ‖d‖ * (exp (-(angle d ψ) ^ 2 / 2) * exp (-q * angle a ψ + q ^ 2 * lam / 2)) := by
-          gcongr; exact hψ q hq0
-      _ ≤ ‖d‖ * exp (-(angle d a) ^ 2 / (2 * s)) := by
-          rw [← exp_add]
-          gcongr
-          have e : -(angle d a) ^ 2 / (2 * s) = -q * angle d a + q ^ 2 * s / 2 := by
-            rw [hq]; field_simp; ring
-          rw [e, hs]
-          nlinarith [sq_nonneg (q - angle d ψ), mul_le_mul_of_nonneg_left tri hq0]
-  have c0 := comp ref ψ₀ h0
-  have c1 := comp (-ref) (-ψ₁) (by
-    intro q hq; rw [norm_neg, angle_neg_neg]; exact h1 q hq)
-  rw [angle_neg_right] at c1
-  set g := angle d ref with hg
-  have hsum : ‖d‖ ^ 2 = (inner ℝ d ψ₀ + inner ℝ d (-ψ₁)) / 2 := by
-    rw [← inner_add_right, ← sub_eq_add_neg, ← real_inner_self_eq_norm_sq]
-    conv_lhs => rw [hd, inner_smul_right, ← hd]
-    ring
-  have hdpos : 0 < ‖d‖ := norm_pos_iff.mpr hne
-  have hmain : ‖d‖ ≤ (exp (-g ^ 2 / (2 * s)) + exp (-(π - g) ^ 2 / (2 * s))) / 2 := by
-    have : ‖d‖ * ‖d‖ ≤ ‖d‖ * ((exp (-g ^ 2 / (2 * s)) + exp (-(π - g) ^ 2 / (2 * s))) / 2) := by
-      nlinarith
-    exact le_of_mul_le_mul_left this hdpos
-  refine hmain.trans ?_
-  -- symmetric split is the worst case
-  set u := g - π / 2 with hu
-  have e0 : exp (-g ^ 2 / (2 * s)) = exp (-π ^ 2 / (8 * s)) * exp (-u ^ 2 / (2 * s)) *
-      exp (-(π * u / (2 * s))) := by
-    rw [← exp_add, ← exp_add]; congr 1; rw [hu]; field_simp; ring
-  have e1 : exp (-(π - g) ^ 2 / (2 * s)) = exp (-π ^ 2 / (8 * s)) * exp (-u ^ 2 / (2 * s)) *
-      exp (π * u / (2 * s)) := by
-    rw [← exp_add, ← exp_add]; congr 1; rw [hu]; field_simp; ring
-  have hch : cosh (π * u / (2 * s)) ≤ exp (u ^ 2 / (2 * s)) := by
-    refine (cosh_le_exp_half_sq _).trans (exp_le_exp.mpr ?_)
-    rw [div_pow, div_div, div_le_div_iff₀ (by positivity) (by positivity)]
-    have hπ2 : π ^ 2 ≤ 10 := by nlinarith [pi_lt_d2, pi_pos]
-    have : π ^ 2 ≤ 4 * s := by linarith
-    nlinarith [mul_nonneg (mul_nonneg (sq_nonneg u) hs0.le) (sub_nonneg.mpr this)]
-  rw [e0, e1]
-  have : exp (-u ^ 2 / (2 * s)) * exp (u ^ 2 / (2 * s)) = 1 := by
-    rw [← exp_add]; simp [neg_div]
-  rw [cosh_eq] at hch
-  have hA := exp_pos (-π ^ 2 / (8 * s))
-  have hB := exp_pos (-u ^ 2 / (2 * s))
-  have := mul_le_mul_of_nonneg_left hch (mul_pos hA hB).le
-  nlinarith
+  have hπ2 : π ^ 2 ≤ 10 := by nlinarith [pi_lt_d2, pi_pos]
+  have h := two_label_bound (r₀ := ref) (r₁ := -ref) (ψ₀ := ψ₀) (ψ₁ := -ψ₁) (lam := lam)
+    (Φ := π / 2) (by linarith) (by positivity) (by nlinarith)
+    (fun d => by rw [angle_neg_right]; linarith) h0
+    (by intro q hq; rw [norm_neg, angle_neg_neg]; exact h1 q hq)
+  rw [← sub_eq_add_neg] at h
+  refine h.trans (le_of_eq ?_)
+  congr 1
+  have : lam + 1 ≠ 0 := by linarith
+  field_simp
+  ring
 
 end RealSpace
 

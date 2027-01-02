@@ -22,6 +22,7 @@ import pandas as pd
 from common import COLORS, reference_line, save_csv, save_figure, use_style
 
 from qos.core.channel import boolean_diamond_distance, samples_for_diamond_error
+from qos.core.memory_bound import memory_rate_lower_bound
 from qos.core.symmetric_sketch import (
     address_local_limit,
     cancellation_overhead,
@@ -54,6 +55,15 @@ def cost_table() -> pd.DataFrame:
         "symmetric": rate_for_error(eps, N),
         "original": samples_for_diamond_error(N, K, eps) / N,
     } for eps in EPSILONS])
+
+
+def memory_table() -> pd.DataFrame:
+    """Samples per input that any device with a limited memory needs (Theorem 7)."""
+    return pd.DataFrame([{
+        "epsilon": eps, "qubits": qubits, "log2_N": bits,
+        "every_device": memory_rate_lower_bound(eps, 2.0**bits, qubits),
+        "symmetric": rate_for_error(eps),
+    } for eps in (0.5, 0.1) for qubits in (100, 10_000) for bits in (40, 50, 60, 70)])
 
 
 def grover(rate: float, rng: np.random.Generator | None) -> tuple[np.ndarray, np.ndarray]:
@@ -116,6 +126,7 @@ def main() -> None:
     save_csv(errors, "symmetric_sketch_error")
     save_csv(cost_table(), "symmetric_sketch_costs")
     save_csv(search, "symmetric_sketch_grover")
+    save_csv(memory_table(), "symmetric_sketch_memory")
 
     use_style()
     fig, (left, right) = plt.subplots(1, 2, figsize=(7.4, 3.1))

@@ -23,7 +23,8 @@ abstract: >
   (arXiv:2604.07639). It adds the exact diamond-norm error of the sketched phase
   oracle, which shows that the constant in their sample bound is optimal; a modified
   sketch that needs up to four times fewer samples, with a matching lower bound for
-  protocols that act only on the sampled input and proofs in Lean 4; upper and
+  protocols that act only on the sampled input and for devices with a small memory,
+  and proofs in Lean 4; upper and
   lower bounds for sparse functions; an interferometric classical shadow with exact
   variance; and the trade-off between sampling error and gate noise. Please also
   cite the original paper.
