@@ -27,6 +27,9 @@ notebooks/quantum_oracle_sketching/
 notebooks/*.png
 notebooks/data/
 
+# Lean build output and downloaded packages
+lean/.lake/
+
 # Virtual envs
 .venv/
 venv/

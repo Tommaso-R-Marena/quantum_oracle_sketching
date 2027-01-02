@@ -12,10 +12,12 @@ numbers with a letter (D.12, D.14, F.16) refer to that paper.
 | 4 | Learning a structured function instead of sketching it | `qos.theory.walsh_learning` |
 | 5 | Readout with an interferometric shadow: exact variance | `qos.theory.interferometric_shadow` |
 | 6 | Noise: best sample count and threshold | `qos.primitives.noise_model` |
+| 7 | A modified sketch: four times fewer samples, an error that can be subtracted, and a matching lower bound | `qos.core.symmetric_sketch`, [`lean/`](../lean/README.md) |
 
-Sections 1, 2 and 6 and the exact variance in Section 5 were derived here. The
+Sections 1, 2, 6 and 7 and the exact variance in Section 5 were derived here. The
 arguments are short and use standard tools. They have been checked numerically
-(see `tests/`), but not peer reviewed.
+(see `tests/`), and the core of Section 7 is proved in Lean. Nothing here has been
+peer reviewed.
 
 **Setting.** `f: {0..N-1} -> {0,1}` has `K` ones. A sample is a pair `(x, f(x))`
 with `x ~ p`. The sketch applies `exp(i t f(x)/M) |x><x| + (rest)` for each of `M`
@@ -114,7 +116,8 @@ at `q = 1/2`, is `|1+b|`. ∎
 constant works for all `N` and `K`. Example: for `N = 2^20`, `K = N/2` and
 `epsilon = 0.1` the exact requirement is 97.5% of the bound. Zhao et al. prove
 that the *order* is optimal for any method (Theorem D.14); this statement is about
-the constant, for their sketch.
+the constant, for their sketch. Section 7 gives a different sketch that needs four
+times fewer samples.
 
 **Repeated use.** If `Q` independent sketches act one after the other, the
 coherences multiply, and `c` becomes `c^Q`. The error then grows as `Q · 2 pi^2 N/M`
@@ -219,6 +222,166 @@ sketch needs error correction. This is a statement about the bound, for one simp
 noise model.
 
 The scaling `epsilon^2 / N` was noted before, in the preprint cited in section 2.
+
+## 7. A sketch with four times fewer samples, and why it cannot be beaten by much
+
+**The symmetric sketch.** The original sketch turns the phase of `x` by `theta` for a
+sample `(x, 1)` and does nothing for `(x, 0)`. Instead, turn it by `-alpha` for
+`(x, 1)` and by `+alpha` for `(x, 0)`. The two labels then need to end up half a turn
+apart, so each has to move only a quarter turn. Since the noise grows with the square
+of the distance, it drops by a factor of four. Take a Poisson distributed number of
+samples with mean `lambda N`. The counts of different inputs are then independent, and
+the error takes a very simple form.
+
+**Proposition 3.** Let `lambda sin(alpha) = pi/2` and `c = exp(-2 lambda (1 - cos alpha))`,
+which equals `exp(-pi tan(alpha/2))`. Averaged over the data, the symmetric sketch is
+
+    c · (phase oracle) + (1 - c) · (measure the input register in the basis |x>),
+
+exactly, for every `f`. Its diamond distance to the phase oracle is
+`2 (1 - c)(1 - 1/N)`.
+
+*Proof.* Input `x` collects the phase `s_x alpha m_x` with `s_x = (-1)^f(x)` and `m_x`
+Poisson with mean `lambda`. Its average is
+
+    exp(lambda (exp(i s_x alpha) - 1)) = exp(-lambda (1 - cos alpha)) · i s_x.
+
+For `x != y` the counts are independent, so the matrix entry `(x, y)` is multiplied by
+`(i s_x)(-i s_y) exp(-2 lambda (1 - cos alpha)) = c s_x s_y`. Diagonal entries do not
+change. This is the stated mixture. Write `U` for the oracle and `D` for the
+measurement. The error is `(1 - c)(D - U)`. `D` is an equal mixture of `N` channels, one
+of which is `U`, namely `rho -> Z^k U rho U Z^-k` with `Z = sum_x exp(2 pi i x/N)|x><x|`.
+So `D - U` is `1 - 1/N` times a difference of two channels, of norm at most
+`2 (1 - 1/N)`, and the uniform superposition attains this. ∎
+
+**Sample count.** Let `delta = (epsilon/2)/(1 - 1/N)` and `l = ln(1/(1 - delta))`.
+Solving for `lambda`, diamond error `epsilon` takes exactly
+
+    lambda = pi^2/(4 l) + l/4    samples per input,
+
+which is at most `pi^2/(2 epsilon) + epsilon/8` for `delta <= 0.95`. The bound for the original sketch is
+`2 pi^2/epsilon`. By Proposition 2 the original needs `4 (1 - 1/K)/(1 - 1/N)` times as many
+samples as the symmetric sketch to leading order if `K >= 2`. For `K = 1` they are equally good.
+
+| Diamond error | Lower bound (Theorem 4) | Symmetric sketch | Original sketch, `K = N/2` |
+|---|---|---|---|
+| 0.5 | 7.57 | 8.64 | 34.2 |
+| 0.1 | 47.1 | 48.1 | 192 |
+| 0.01 | 490.8 | 491.8 | 1,965 |
+
+(Samples per input for `N = 1024`, from `results/raw_data/symmetric_sketch_costs.csv`.)
+
+**The error can be subtracted.** By Proposition 3,
+
+    U = (1/c) · (symmetric sketch) - ((1 - c)/c) · (measure the input register).
+
+The combination does not depend on `f`. To estimate the acceptance probability of an
+algorithm with `Q` queries, replace each query by the sketch with probability
+`1/(2 - c)` and by the measurement otherwise. Multiply the outcome by
+`((2 - c)/c)^Q`, with a minus sign for every measurement. The mean is the value for the
+perfect oracle, with no bias at all. This is probabilistic error cancellation (Temme,
+Bravyi and Gambetta, 2017). It normally needs a model of the noise. Here the noise is
+known exactly. With `lambda` near `pi^2 Q`, reaching standard error `delta` takes about
+`e pi^2 N Q^2/delta^2` samples in total. Without the correction the bias forces
+`lambda` of order `Q/delta`, and the total is of order `N Q^2/delta^3`. The gain is for
+estimating numbers; it does not produce a better output state.
+
+**Many queries.** `Q` queries in a row are all perfect with probability at least `c^Q`,
+so acceptance probabilities change by at most `1 - c^Q`.
+
+### No protocol of this kind does better
+
+**The class.** A device holds the input register and an ancilla of any size. When a
+sample `(z, f(z))` arrives, it applies to the ancilla any channel that depends on `z`,
+`f(z)` and the time, but only in the part of the superposition where the register
+contains `z`. Elsewhere it does nothing. Between samples it may apply any unitary to the
+ancilla that is controlled by the register. At the end the ancilla is discarded. The
+number of samples is Poisson with mean `lambda N`. Call such a protocol *address-local*.
+Both sketches are of this kind, without an ancilla.
+
+**Theorem 4.** If an address-local protocol has diamond error at most `epsilon` for every
+`f`, then for `L = max(lambda, 3/2)`
+
+    (1 - 1/N) (1 - exp(-pi^2 / (4 (L + 1)))) <= epsilon/2.
+
+For `delta <= 3/5` this gives `lambda >= pi^2/(4 l) - 1`, with `delta` and `l` as above. So
+the symmetric sketch uses at most `1 + l/4 <= 1.23` samples per input more than the best
+address-local protocol.
+
+*Proof.* (a) *The channel.* A channel that is the identity away from the sampled input
+has Kraus operators that are multiples of 1 there. They can be chosen such that only the
+first one is nonzero there, and equal to 1. Let `T` be that operator at the sampled
+input, a contraction. In the block `R` of the joint state between inputs `x != y`, a
+sample of `x` replaces `R` by `T_x R`, a sample of `y` by `R T_y*`, and other samples do
+nothing. Summing over the Poisson distribution, a period with `dt` samples per input
+multiplies `R` by `exp(dt (T_x - 1))` from the left and by the adjoint for `y` from the
+right. The protocol therefore multiplies the matrix entry `(x, y)` by `<psi_y, psi_x>`.
+Here `psi_x = psi_x(f(x))` starts as the unit vector of the ancilla and follows
+`d psi = (T_x - 1) psi dt` and the unitaries.
+
+(b) *Speed limit.* Each step moves `psi` towards a vector `T psi` that is not longer. If
+`psi` turns at angular speed `s <= 1`, then `ln |psi|` decreases at least at the rate
+`1 - sqrt(1 - s^2) >= s^2/2`. A vector at angle `t` from where the unitaries alone would
+have taken it has therefore length at most `exp(-t^2/(2 lambda))`, by Cauchy-Schwarz.
+
+(c) *Two labels.* Let `d = (psi_x(0) - psi_x(1))/2`, and let `g` be the angle between `d`
+and the vector `r` without samples. Since `cos u <= exp(-u^2/2)`, the component of
+`psi_x(0)` along `d` is at most the maximum of `exp(-t^2/(2 lambda) - u^2/2)` over
+`t + u >= g`, which is `exp(-g^2/(2 (lambda + 1)))`. In the same way the component of
+`-psi_x(1)` is at most `exp(-(pi - g)^2/(2 (lambda + 1)))`. `|d|` is half the sum of the
+two components. The sum is largest at `g = pi/2` if `lambda + 1 >= pi^2/4`, because
+`cosh v <= exp(v^2/2)`. So `|d| <= exp(-pi^2/(8 (lambda + 1)))`.
+
+(d) *Average over `f`.* For `x != y` the average of `(-1)^(f(x)+f(y)) <psi_y, psi_x>` over
+all `f` is `<d_y, d_x>`, at most `B = exp(-pi^2/(4 (lambda + 1)))`. Feed in the uniform
+superposition and test for the ideal output. Averaged over `f`, the test passes with
+probability at most `1 - (1 - 1/N)(1 - B)`, while with the oracle it always passes. Some
+`f` is at least as bad as the average. ∎
+
+**Proposition 5 (queries one after another).** Let an algorithm make `Q` queries, one
+after the other, each to a fresh register, and let the device keep its ancilla from one
+query to the next. Let `L_j >= 3/2` bound the mean number of samples per input during query
+`j`. Then there is an input state for which the overlap with the ideal output, averaged over
+`f`, is at most
+
+    1 - r (1 - exp(-sum_j pi^2/(4 (L_j + 1)))),    r = (1 - Q/N)^Q,
+
+if `Q` divides `N`. So trace-norm error `epsilon < 2r` for every `f` and input needs at least
+`N (pi^2 Q^2/(4 ln(1/(1 - epsilon/(2r)))) - Q)` samples in total, about
+`pi^2 N Q^2/(2 epsilon)`. The symmetric sketch reaches this.
+
+*Proof.* Split the inputs into `Q` blocks of size `N/Q` and give query `j` the uniform
+superposition over block `j`. Take two lists `x_1..x_Q` and `y_1..y_Q` with `x_j != y_j`
+for all `j`; this is the fraction `r` of all pairs of lists. Their `2Q` labels are
+independent. As in (d), averaging with signs turns query `j` into the linear map
+`(W_j(0) - W_j(1))/2` on the ancilla. By (c) this map shortens every vector by the factor
+`exp(-pi^2/(8 (L_j + 1)))` or more, and the factors multiply. Other pairs contribute at
+most 1. The sample count follows from Cauchy-Schwarz,
+`sum_j (L_j + 1) >= Q^2 / sum_j 1/(L_j + 1)`. ∎
+
+Queries made at the same time can share samples, so this says nothing about them.
+
+**What is not covered.**
+- *Shared memory.* A device that remembers samples for later is not address-local. With
+  about `N` bits it can store `f` from about `N ln(1/epsilon)` samples, far fewer than
+  `pi^2 N/(2 epsilon)`. With little memory, whether anything beats the symmetric sketch is
+  open.
+- *A fixed number of samples.* With `M` samples at hand, draw a Poisson number with mean
+  `M - sqrt(2 M ln(1/eta))`. It exceeds `M` with probability at most `eta`.
+- *Wrong labels.* If each label is flipped with known probability `eta`, choose `alpha`
+  with `lambda (1 - 2 eta) sin(alpha) = pi/2`. Proposition 3 and the correction still hold
+  exactly, with `c = exp(-2 lambda (1 - cos alpha))`. The sample count grows by about
+  `1/(1 - 2 eta)^2`.
+
+**Machine-checked proofs.** The folder [`lean/`](../lean/README.md) contains proofs in
+Lean 4 of the formula and the error bound of Proposition 3, the sample count, the
+subtraction identity for one query, the bound `1 - c^Q`, Theorem 4, and the step "the
+factors multiply" in Proposition 5. The README there says which statement is which, and
+what was only proved on paper.
+
+**Is it new?** A search in January 2027 found no earlier statement of these results. The
+ingredients are standard: Poisson sampling, error cancellation and the geometry of
+contractions.
 
 ---
 

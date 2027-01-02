@@ -20,6 +20,11 @@ results that do. [`archive/v1/README.md`](archive/v1/README.md) goes through the
 - `qos.core.channel`: the exact averaged channel of the sketch, its diamond
   distance to the target in closed form, and a matching lower bound. The constant
   in Theorem D.12 of Zhao et al. turns out to be optimal.
+- `qos.core.symmetric_sketch`: a sketch that rotates for both labels. It needs up to four
+  times fewer samples, its averaged channel is exactly a mixture of the oracle and a
+  measurement, and the error can be subtracted from estimates. A lower bound shows that
+  address-local protocols cannot do better by more than 1.23 samples per input.
+- `lean/`: Lean 4 proofs of the main theorems about the symmetric sketch, built in CI.
 - `qos.theory.sample_bounds`: cost of four strategies for sparse functions, a lower
   bound that holds for every method, and a simulation that uses drawn data only.
 - `q_oracle_sketch_boolean_known_support` and `q_oracle_sketch_boolean_importance`,

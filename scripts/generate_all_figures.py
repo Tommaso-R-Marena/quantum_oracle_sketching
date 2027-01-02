@@ -22,6 +22,7 @@ from common import ROOT
 FIGURE_SCRIPTS = (
     "verify_channel_error.py",
     "verify_sample_complexity.py",
+    "verify_symmetric_sketch.py",
     "verify_sparse_strategies.py",
     "verify_walsh_learning.py",
     "verify_shadow_readout.py",

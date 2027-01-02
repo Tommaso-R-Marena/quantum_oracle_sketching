@@ -18,16 +18,17 @@ from common import FIGURES, RAW_DATA, TABLES
 
 FIGURE_NAMES = (
     "channel_error", "sample_complexity", "sparse_strategies", "walsh_learning",
-    "shadow_readout", "noise_tradeoff",
+    "shadow_readout", "noise_tradeoff", "symmetric_sketch",
 )
 CSV_NAMES = (
     "channel_error", "channel_error_tightness", "sample_complexity", "sparse_strategies",
     "sparse_strategy_costs", "walsh_learning", "shadow_readout", "noise_tradeoff",
-    "noise_optimum", "noise_threshold", "ibm_qpu_baselines",
+    "noise_optimum", "noise_threshold", "ibm_qpu_baselines", "symmetric_sketch_error",
+    "symmetric_sketch_costs", "symmetric_sketch_grover",
 )
 TABLE_NAMES = (
     "summary.md", "table_sample_complexity.tex", "table_sparse_costs.tex",
-    "table_noise_threshold.tex",
+    "table_noise_threshold.tex", "table_symmetric_costs.tex",
 )
 
 
@@ -52,6 +53,8 @@ def failed_claims() -> list[str]:
     walsh = data["walsh_learning"].set_index(["family", "method", "M"])["exact_rate"].sort_index()
     shadow = data["shadow_readout"]
     device = data["ibm_qpu_baselines"].set_index("n")
+    new, new_costs = data["symmetric_sketch_error"], data["symmetric_sketch_costs"]
+    grover = data["symmetric_sketch_grover"]
     large_k = tight[tight["K"] >= 2]
     claims = {
         "averaged error falls as 1/M":
@@ -65,6 +68,15 @@ def failed_claims() -> list[str]:
             np.allclose(large_k["exact_over_bound"], large_k["one_minus_one_over_K"], atol=2e-3),
         "the bound is never below the exact sample count":
             (complexity["exact_over_bound"] <= 1).all(),
+        "the symmetric sketch needs about four times fewer samples":
+            (new["original"] / new["symmetric"]).iloc[-1] > 3.98
+            and (new_costs["original"] / new_costs["symmetric"]).between(3.9, 4.02).all(),
+        "the symmetric sketch is within 1.23 samples per input of the lower bound":
+            (new["symmetric"] >= new["lower_bound"]).all()
+            and (new_costs["symmetric"] - new_costs["lower_bound"]).between(1, 1.23).all(),
+        "subtracting the error removes the bias in Grover search":
+            ((grover["corrected"] - grover["ideal"]).abs() < 4 * grover["standard_error"]).all()
+            and (grover["ideal"] - grover["plain"]).min() > 10 * grover["standard_error"].min(),
         "remembering the support beats the sketch on uniform data":
             (sim["learn"] <= sim["uniform"] + 0.02).all(),
         "no cost on uniform data is below the lower bound":

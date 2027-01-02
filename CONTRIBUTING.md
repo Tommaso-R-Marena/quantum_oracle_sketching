@@ -46,6 +46,7 @@ PYTHONPATH=src pytest tests/ --cov=qos --cov-report=term-missing
 3. Add tests in `tests/test_my_module.py`.
 4. State the result in `docs/theory.md` with a proof.
 5. Add a short check to `notebooks/02_results_walkthrough.ipynb`.
+6. If you change a statement in `lean/`, update the table in `lean/README.md`.
 
 ## Pull Request Process
 

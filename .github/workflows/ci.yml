@@ -26,6 +26,23 @@ jobs:
           ruff check src tests examples scripts
           mypy src
 
+  lean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the proofs
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+
+      - name: Check that the theorems use only Lean's standard axioms
+        working-directory: lean
+        run: |
+          lake env lean Check.lean | tee axioms.txt
+          test "$(grep -c 'axioms: \[propext, Classical.choice, Quot.sound\]$' axioms.txt)" \
+            = "$(grep -c '^#print axioms' Check.lean)"
+
   paper:
     runs-on: ubuntu-latest
     steps:

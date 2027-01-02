@@ -39,7 +39,7 @@ authors, also where the code itself was written separately.
 
 Files that are new in this repository
 -------------------------------------
-src/qos/core/channel.py, src/qos/theory/, src/qos/primitives/noise_model.py,
+src/qos/core/channel.py, src/qos/core/symmetric_sketch.py, src/qos/theory/, lean/, src/qos/primitives/noise_model.py,
 the noise, forrelation, kernel and non-IID benchmarks and the real_datasets
 loaders in src/qos/experiments/, the other files in examples/, and scripts/,
 tests/, paper/, docs/, archive/ and the remaining notebooks.

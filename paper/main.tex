@@ -30,7 +30,7 @@
 \DeclareMathOperator{\real}{Re}
 \DeclareMathOperator{\diag}{diag}
 
-\title{The exact error of quantum oracle sketching\\ for Boolean functions}
+\title{Quantum oracle sketching for Boolean functions:\\ the exact error, and how to reduce it}
 \author{Tommaso R. Marena\\
 \small Department of Mathematics and Statistics, The Catholic University of America, Washington, DC\\
 \small \texttt{marena@cua.edu}}
@@ -47,10 +47,15 @@ Boolean function on $N$ inputs and uniform samples, we compute the averaged chan
 of the sketch and its diamond distance to the phase oracle in closed form. If the
 function has $K\ge 2$ ones and the number of samples $M$ is large, the distance is
 $(1-1/K)\,2\pi^2N/M$ to leading order. The constant in the sample bound of Zhao et
-al.\ is therefore optimal for their sketch. We then ask whether a sparse function
+al.\ is therefore optimal for their sketch. A small change does better: if both labels
+rotate the phase, in opposite directions, the averaged channel is exactly a mixture of
+the oracle and a measurement of the input. This takes up to four times fewer samples,
+and the error can be subtracted from estimates without knowing~$f$. We prove that no
+protocol that acts only on the sampled input saves more than about one further sample
+per input. The main proofs of this part are checked in Lean. We also ask whether a sparse function
 needs fewer samples. On uniform data it does not: every method needs about
 $N\ln(1/\eps)$ samples even if $K=1$, and storing the ones that appear is nearly
-optimal. We also give the exact variance of the interferometric classical shadow
+optimal. Finally, we give the exact variance of the interferometric classical shadow
 used for readout, and the best number of samples when every sample adds gate noise.
 \end{abstract}
 
@@ -68,6 +73,12 @@ matrix entrywise by a matrix with three distinct values, and its distance to the
 target reduces to a maximisation over one number (\cref{prop:exact}). The answer
 shows how good the bound is, and that its constant cannot be improved
 (\cref{cor:tight}).
+
+The constant can be improved by changing the sketch. \Cref{sec:symmetric} describes a
+variant that needs $\pi^2/(2\eps)$ samples per input for diamond error~$\eps$, up to a small constant,
+instead of $2\pi^2/\eps$. \Cref{thm:lower} shows that no protocol that acts
+only on the sampled input can do better by more than $1.23$ samples per input, for errors
+up to about~$1.2$.
 
 \Cref{sec:sparse} turns to functions with few ones. It is tempting to expect that
 the number of samples scales with the number of ones $K$ instead of $N$. We show
@@ -217,6 +228,195 @@ grows as $Q^2$, as in Theorem~D.13 of~\cite{zhao2026exponential}.
   \input{../results/tables/table_sample_complexity.tex}
 \end{table}
 
+\section{A sketch with four times fewer samples}
+\label{sec:symmetric}
+
+The sketch of \cref{sec:channel} rotates only for label~1. Rotate instead for both
+labels, by opposite angles: a sample $(x,b)$ applies
+$\exp\!\big(\iu(-1)^b\alpha\ketbra xx\big)$. Let the number of samples be Poisson
+distributed with mean $\lambda N$, so $\lambda$ is the mean number of samples per
+input. The two labels have to end up half a turn apart. Now each moves a quarter turn,
+and noise grows with the square of the distance, which suggests a gain of four.
+
+\begin{proposition}\label{prop:symmetric}
+Let $\lambda\sin\alpha=\pi/2$ and
+$c=\e^{-2\lambda(1-\cos\alpha)}=\e^{-\pi\tan(\alpha/2)}$. The averaged channel of the
+symmetric sketch is exactly
+\begin{equation}
+  \mathcal S=c\,\mathcal U+(1-c)\,\mathcal D ,
+  \qquad \mathcal D(\rho)=\sum_x\ketbra xx\rho\ketbra xx ,
+  \label{eq:mixture}
+\end{equation}
+for every $f$, and $\dnorm{\mathcal S-\mathcal U}=2(1-c)(1-\frac1N)$.
+\end{proposition}
+\begin{proof}
+Write $s_x=(-1)^{f(x)}$. Input $x$ collects the phase $s_x\alpha m_x$, where the counts
+$m_x$ are independent Poisson variables with mean $\lambda$. The average of
+$\e^{\iu s_x\alpha m_x}$ is
+$\exp(\lambda(\e^{\iu s_x\alpha}-1))=\iu s_x\e^{-\lambda(1-\cos\alpha)}$. For $x\ne y$
+the entry $\rho_{xy}$ is therefore multiplied by $(\iu s_x)(-\iu s_y)c=c\,s_xs_y$, and
+diagonal entries are unchanged. This is \eqref{eq:mixture}. For the norm, let
+$Z=\sum_x\e^{2\pi\iu x/N}\ketbra xx$. Then $\mathcal D$ is the average of the $N$
+channels $\rho\mapsto Z^kU\rho U^\dagger Z^{-k}$, and $k=0$ gives $\mathcal U$. So
+$\mathcal D-\mathcal U$ is $1-\frac1N$ times a difference of two channels. The
+uniform superposition attains the resulting bound.
+\end{proof}
+
+Put $\delta=\frac\eps2/(1-\frac1N)$ and $\ell=\ln\frac1{1-\delta}$. Solving
+$1-c=\delta$ shows that diamond error $\eps$ takes exactly
+\begin{equation}
+  \lambda=\frac{\pi^2}{4\ell}+\frac\ell4\;\le\;\frac{\pi^2}{2\eps}+\frac\eps8
+  \label{eq:rate}
+\end{equation}
+samples per input; the inequality holds for $\delta\le0.95$. By \cref{cor:tight} the original sketch needs
+$4(1-\frac1K)/(1-\frac1N)$ times as many for $K\ge2$, to leading order, and equally many for $K=1$
+(\cref{fig:symmetric}, \cref{tab:symmetric}).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{symmetric_sketch.pdf}
+  \caption{Left: exact diamond distance of both sketches and the lower bound of
+  \cref{thm:lower}. Right: Grover search for one of 16 items with three sketched
+  queries. The correction~\eqref{eq:cancel} removes the bias at every number of samples.
+  Error bars are two standard errors from 40,000 simulated runs.}
+  \label{fig:symmetric}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \caption{Samples per input for diamond error $\eps$, with $N=1024$ and $K=512$.}
+  \label{tab:symmetric}
+  \small
+  \input{../results/tables/table_symmetric_costs.tex}
+\end{table}
+
+\paragraph{Subtracting the error.} Equation~\eqref{eq:mixture} can be inverted,
+\begin{equation}
+  \mathcal U=\frac1c\,\mathcal S-\frac{1-c}c\,\mathcal D ,
+  \label{eq:cancel}
+\end{equation}
+and the coefficients do not depend on $f$. This allows probabilistic error
+cancellation~\cite{temme2017error}. Replace each query by $\mathcal S$ with probability
+$1/(2-c)$ and by $\mathcal D$ otherwise, and multiply the outcome by $((2-c)/c)^Q$, with
+a minus sign for each $\mathcal D$. The mean is the value for the perfect oracle. The
+method normally relies on a model of the noise, which here is exact. With
+$\lambda\approx\pi^2Q$, an acceptance probability is found to standard error $\sigma$
+from about $\e\pi^2NQ^2/\sigma^2$ samples in total. Without the correction, the bias
+requires $\lambda$ of order $Q/\sigma$ and a total of order $NQ^2/\sigma^3$.
+
+\paragraph{Many queries.} By \eqref{eq:mixture}, $Q$ queries are all perfect with
+probability at least $c^Q$, so acceptance probabilities change by at most $1-c^Q$.
+
+\subsection{A matching lower bound}
+
+We call a protocol \emph{address-local} if it has the following form. The device holds
+the input register and an ancilla of any finite dimension. For a sample $(z,f(z))$ it applies to
+the ancilla a channel that may depend on $z$, $f(z)$ and time, in the branch of the
+superposition where the register contains $z$, and does nothing in the other branches.
+Between samples it may apply unitaries on the ancilla controlled by the register. At the end the ancilla is
+discarded. The number of samples is Poisson distributed with mean $\lambda N$. Both
+sketches are of this form.
+
+\begin{theorem}\label{thm:lower}
+If an address-local protocol is within diamond distance $\eps$ of the phase oracle for
+every $f$, and $L=\max(\lambda,\frac32)$, then
+\begin{equation}
+  \Big(1-\frac1N\Big)\Big(1-\e^{-\pi^2/(4(L+1))}\Big)\le\frac\eps2 .
+\end{equation}
+If $\delta\le\frac35$, then $\lambda\ge\pi^2/(4\ell)-1$.
+\end{theorem}
+
+Comparing with \eqref{eq:rate}, for $\delta\le\frac35$ the symmetric sketch uses at most
+$1+\ell/4\le1.23$ samples per input more than the best address-local protocol.
+
+\begin{proof}
+\emph{The channel.} The Kraus operators of a channel that is the identity in the
+branches $x\ne z$ are multiples of $1$ there. After a unitary change of the Kraus
+operators, the first one equals $1$ there and the others vanish. Let $T$ be the first
+one in branch $z$; it is a contraction. In the block $R$ of the joint state between inputs $x\ne y$, a
+sample of $x$ gives $T_xR$, a sample of $y$ gives $RT_y^\dagger$, and all others
+change nothing. Summing over the Poisson distribution, a period with $\mathrm d\lambda$
+samples per input maps $R$ to
+$\e^{\mathrm d\lambda(T_x-1)}R\,\e^{\mathrm d\lambda(T_y-1)^\dagger}$. The protocol
+hence multiplies $\rho_{xy}$ by $\braket{\psi_y}{\psi_x}$, where
+$\psi_x=\psi_x^{f(x)}$ starts as the unit vector of the ancilla and follows
+$\mathrm d\psi=(T_x-1)\psi\,\mathrm d\lambda$ and the unitaries.
+
+\emph{Speed limit.} $\psi$ moves towards $T\psi$, which is not longer. If it turns at
+angular speed $s$ per unit of $\lambda$, then $s\le1$, and $\ln\lVert\psi\rVert$ decreases at
+least at the rate $1-\sqrt{1-s^2}\ge s^2/2$. Let $r$ be the vector that the
+unitaries alone would produce. By Cauchy--Schwarz, a vector at angle $\vartheta$ from
+$r$ has length at most $\e^{-\vartheta^2/(2\lambda)}$.
+
+\emph{Two labels.} Let $d_x=\frac12(\psi_x^0-\psi_x^1)$ and let $g$ be the angle
+between $d_x$ and $r$. As $\cos\varphi\le\e^{-\varphi^2/2}$ for $\varphi\in[0,\pi]$, the
+component of $\psi_x^0$ along $d_x$ is at most
+\[
+  \max_{\vartheta+\varphi\ge g}\e^{-\vartheta^2/(2\lambda)-\varphi^2/2}
+  =\e^{-g^2/(2(\lambda+1))} .
+\]
+Likewise the component of $-\psi_x^1$ is at most $\e^{-(\pi-g)^2/(2(\lambda+1))}$. Half
+the sum of the two components is $\lVert d_x\rVert$. With $g=\frac\pi2+u$ we get
+\[
+  \lVert d_x\rVert\le\e^{-\pi^2/(8(\lambda+1))}\,\e^{-u^2/(2(\lambda+1))}
+  \cosh\frac{\pi u}{2(\lambda+1)}\le\e^{-\pi^2/(8(\lambda+1))} ,
+\]
+since $\cosh v\le\e^{v^2/2}$ and $\pi^2/4\le\lambda+1$ if $\lambda\ge\frac32$. For
+smaller $\lambda$, the speed limit also holds with $\lambda$ replaced by $\frac32$.
+
+\emph{Average over $f$.} For $x\ne y$ the average of $s_xs_y\braket{\psi_y}{\psi_x}$
+over all $f$ is $\braket{d_y}{d_x}$, whose absolute value is at most
+$B=\e^{-\pi^2/(4(L+1))}$. Take the uniform superposition as input and test for the
+ideal output. On average over $f$ the test passes with probability at most
+$\frac1N+(1-\frac1N)B$, and with the oracle it always passes. Hence
+$\frac\eps2\ge(1-\frac1N)(1-B)$.
+\end{proof}
+
+\begin{proposition}\label{prop:manyqueries}
+Let an algorithm make $Q$ queries one after another, each to a fresh register, where
+$Q$ divides $N$ and the device may keep its ancilla between queries. Suppose each query
+uses an address-local protocol with a mean of at most $L_j$ samples per input, where
+$L_j\ge\frac32$. Then there is an input state for which the overlap with the ideal output,
+averaged over $f$, is at most
+\[
+  1-r\Big(1-\exp\Big(-\sum_j\frac{\pi^2}{4(L_j+1)}\Big)\Big),\qquad
+  r=\Big(1-\frac QN\Big)^Q .
+\]
+Trace-norm error $\eps<2r$ for every $f$ and input therefore needs at least
+$N\big(\pi^2Q^2/(4\ln\frac1{1-\eps/(2r)})-Q\big)$ samples in total.
+\end{proposition}
+\begin{proof}
+Give query $j$ the uniform superposition over the $j$th of $Q$ disjoint blocks of
+$N/Q$ inputs. Consider two lists of inputs $x_1,\dots,x_Q$ and $y_1,\dots,y_Q$ with
+$x_j\ne y_j$ for all $j$. These are a fraction $r$ of all pairs of lists, and their $2Q$ labels are
+independent. Averaging with signs turns query $j$ into the linear map
+$\frac12(W_j^0-W_j^1)$ on the ancilla, where $W_j^b$ is the evolution of the previous
+proof. It shortens every vector by the factor $\e^{-\pi^2/(8(L_j+1))}$ or more, and
+the factors multiply. All other pairs contribute at most $1$. The sample count
+follows from $\sum_j(L_j+1)\ge Q^2/\sum_j(L_j+1)^{-1}$.
+\end{proof}
+
+For fixed $Q$ and small $\eps$ this is about $\pi^2NQ^2/(2\eps)$, which the symmetric
+sketch reaches. Queries made at the same time can share samples, and the proposition
+does not apply to them.
+
+\paragraph{Scope.} An address-local device does not remember samples for later. With
+$N$ bits of memory one can store $f$ from about $N\ln(1/\eps)$ samples, far fewer than
+$\pi^2N/(2\eps)$. Whether a device with little memory can beat the symmetric
+sketch is open. Two conditions are easy to relax. If exactly $M$ samples are available,
+draw a Poisson number with mean $M-\sqrt{2M\ln(1/\eta)}$, which exceeds $M$ with
+probability at most $\eta$. If labels are flipped with known probability $\eta$, choose
+$\lambda(1-2\eta)\sin\alpha=\pi/2$. Then \eqref{eq:mixture} still holds, and the sample
+count grows by about $(1-2\eta)^{-2}$.
+
+\paragraph{Formal proofs.} We verified the following in Lean~4 with
+Mathlib~\cite{moura2021lean,mathlib2020}: \eqref{eq:mixture} and the upper bound on its
+diamond error, the sample counts \eqref{eq:rate}, the identity~\eqref{eq:cancel}, the
+bound $1-c^Q$, \cref{thm:lower}, and the product bound used in
+\cref{prop:manyqueries}. The normal form of the Kraus operators is part of the
+definition of a protocol there. The rest of \cref{prop:manyqueries}
+and the sample counts for error cancellation are proved only on paper.
+
 \section{Sparse functions}
 \label{sec:sparse}
 
@@ -325,6 +525,7 @@ commutes with unitary gates, so the total error is at most
 \begin{equation}
   \frac{2\pi^2N}{M}+2\big(1-(1-p)^M\big)\big(1-N^{-2}\big).
 \end{equation}
+This is for the original sketch; the first term is four times smaller for the symmetric one.
 For small $p$ the best number of samples is close to $\pi\sqrt{N/p}$, with error bound
 $4\pi\sqrt{Np}$. More data then makes the result worse. Error $\eps$ is guaranteed only
 if $p$ is below about $\eps^2/(16\pi^2N)$, which is $6\times10^{-8}$ for $N=1024$ and
@@ -334,14 +535,17 @@ bound above adds the constants. Useful sketches will need error correction.
 \section{Discussion}
 
 For Boolean functions and uniform samples, the sample bound of Zhao et al.\ describes
-the sketch almost exactly. Savings must come from elsewhere: a better data source, a
-function with structure that can be learned, or a goal that needs less than the full
-oracle. Open questions are the exact error for general phases and non-uniform sources,
-and whether some other memory-efficient method beats the constant of the sketch.
+their sketch almost exactly. Using both labels saves a factor of up to four, and among
+protocols that act only on the sampled input there is almost nothing left to gain.
+Further savings must come from elsewhere: memory, a better data source, a function with
+structure that can be learned, or a goal that needs less than the full oracle. The main
+open question is whether a device with little memory, but without the restriction to
+address-local gates, can do better. Others are the exact error for general phases and
+non-uniform sources.
 
 \paragraph{Code and data.} The library, scripts and data are at
 \url{https://github.com/Tommaso-R-Marena/quantum_oracle_sketching}. Each figure and
-table is produced by one script.
+table is produced by one script. The Lean proofs are in the folder \texttt{lean}.
 
 \bibliographystyle{unsrt}
 \bibliography{references}
