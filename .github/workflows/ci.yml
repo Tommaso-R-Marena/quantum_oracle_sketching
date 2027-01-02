@@ -7,12 +7,68 @@ on:
     branches: [ main ]
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install package and tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,noise,kernel]"
+
+      - name: Lint and type check
+        run: |
+          ruff check src tests examples scripts
+          mypy src
+
+  lean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the proofs
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+
+      - name: Check that the theorems use only Lean's standard axioms
+        working-directory: lean
+        run: |
+          lake env lean Check.lean | tee axioms.txt
+          test "$(grep -c 'axioms: \[propext, Classical.choice, Quot.sound\]$' axioms.txt)" \
+            = "$(grep -c '^#print axioms' Check.lean)"
+
+  paper:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install LaTeX
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            latexmk texlive-latex-extra texlive-fonts-recommended cm-super
+
+      - name: Build the paper
+        working-directory: paper
+        run: latexmk -pdf -interaction=nonstopmode -halt-on-error main.tex
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paper
+          path: paper/main.pdf
+
   test:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11"]
+        python-version: ["3.10", "3.11", "3.12"]
 
     steps:
       - uses: actions/checkout@v4
@@ -31,7 +87,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p test-output
-          PYTHONPATH=src pytest tests/ -v --tb=long -W error \
+          PYTHONPATH=src pytest tests/ -n auto -v --tb=long -W error \
             --junitxml=test-output/junit-${{ matrix.python-version }}.xml \
             2>&1 | tee test-output/pytest-${{ matrix.python-version }}.txt
 
@@ -42,7 +98,7 @@ jobs:
 
       - name: Headless notebook smoke test (Python 3.11 only)
         if: matrix.python-version == '3.11'
-        run: PYTHONPATH=src python scripts/run_notebooks_headless.py
+        run: PYTHONPATH=src python scripts/run_notebooks_headless.py --jobs 2
 
       - name: Upload test artifacts
         if: always()

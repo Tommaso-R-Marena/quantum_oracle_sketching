@@ -18,7 +18,7 @@ pip install -e ".[dev,noise,kernel]"
 PYTHONPATH=src pytest tests/ -v
 
 # Single file
-PYTHONPATH=src pytest tests/test_adaptive_boolean.py -v --tb=short
+PYTHONPATH=src pytest tests/test_channel.py -v --tb=short
 
 # With coverage
 PYTHONPATH=src pytest tests/ --cov=qos --cov-report=term-missing
@@ -26,16 +26,14 @@ PYTHONPATH=src pytest tests/ --cov=qos --cov-report=term-missing
 
 ## Test Conventions
 
-### Operating-point discipline
-Each test must operate in a regime where the claim being tested is actually true. For the adaptive oracle N/K improvement:
-- Use `N/K >= 128` (strong ratio) so uniform error ~√(N/M) >> √(K/M).
-- Use `M >= 4*N` for the uniform oracle to be out of its pre-convergence regime.
-- Use at least 8 random seeds and compare means, not single runs.
-
-### Tolerance conventions
-- Hard assertions (e.g., off-support == 1.0): `atol=1e-6`.
-- Convergence monotonicity with slack: `next < prev * 1.5` (allow 50% noise).
-- Relative improvement comparisons: `mean_adaptive <= mean_uniform * 3.0` (conservative bound).
+### Test the claim, not the code
+- Compare with something independent: a closed form, brute-force enumeration, or a
+  Monte Carlo run with a stated standard error.
+- Set tolerances from the expected statistical error. Do not widen them until the
+  test passes, and do not choose settings because the claim happens to hold there.
+- If a method learns from samples, test that it uses nothing else. For example, two
+  functions that agree on the sampled inputs must give the same result.
+- If a method takes a sample count, test that the error depends on it.
 
 ### Naming
 - `test_<module>_<what_is_being_tested>` for unit tests.
@@ -46,8 +44,9 @@ Each test must operate in a regime where the claim being tested is actually true
 1. Add `src/qos/theory/my_module.py`.
 2. Export the public class/function from `src/qos/theory/__init__.py`.
 3. Add tests in `tests/test_my_module.py`.
-4. Document the theorem in `docs/theory.md` with sample complexity and proof sketch.
-5. Add a Colab cell in `notebooks/quantum_oracle_sketching_demo.ipynb`.
+4. State the result in `docs/theory.md` with a proof.
+5. Add a short check to `notebooks/02_results_walkthrough.ipynb`.
+6. If you change a statement in `lean/`, update the table in `lean/README.md`.
 
 ## Pull Request Process
 
@@ -60,14 +59,19 @@ Each test must operate in a regime where the claim being tested is actually true
 ## Code Style
 
 - Python 3.10+ type hints throughout.
-- JAX-native: no NumPy in hot paths, use `jnp` everywhere.
+- `jnp` for the sketches themselves; NumPy is fine for analysis code.
 - Docstrings: Google style with Args/Returns sections.
 - Line length: 100 characters.
 
-## Theoretical Contributions
+## Claims about sample counts
 
-For contributions that claim sample complexity improvements:
-- State the theorem explicitly in the module docstring.
-- Provide a proof sketch in `docs/theory.md`.
-- Identify which assumption from Zhao et al. is relaxed (e.g., unstructured oracle → hierarchically sparse oracle).
-- Show the improvement is not vacuously compatible with the Forrelation lower bound.
+- State the theorem, the data source and the error measure.
+- Give a full proof in `docs/theory.md`.
+- Check it against the lower bounds there (section 3) and in Zhao et al. (Theorem
+  D.14). If it seems to beat one, say which assumption is different.
+- Compare with the simplest alternative, such as remembering the samples.
+
+## Licence
+
+Contributions are accepted under the Apache License 2.0. If a file comes from
+another project, keep its notices and add it to `NOTICE`.

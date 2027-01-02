@@ -1,17 +1,20 @@
+# Copyright 2026 Haimeng Zhao and co-authors (original work)
+# Copyright 2026 Tommaso R. Marena (modifications)
+# SPDX-License-Identifier: Apache-2.0
+# Derived from real_datasets/ in https://github.com/haimengzhao/quantum-oracle-sketching
+# and modified; see NOTICE.
 """PBMC68k single-cell RNA classification experiment."""
 
 from __future__ import annotations
 
 import argparse
-import os
-import sys
 
 import numpy as np
-from tqdm import tqdm
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-from shared import plot_experiment_results, run_classification_experiment
+from qos.experiments.real_datasets.shared import (
+    plot_experiment_results,
+    run_classification_experiment,
+)
 
 PBMC_MIN_SAMPLES = list(np.unique(np.logspace(np.log10(1), np.log10(20000), 30).astype(int)))
 
@@ -87,7 +90,7 @@ def run_svm():
 
 
 def run_pca():
-    from shared import run_pca_experiment, plot_pca_results
+    from qos.experiments.real_datasets.shared import plot_pca_results, run_pca_experiment
     X, y = load_pbmc68k_data()
     results = run_pca_experiment(
         X, y,
@@ -95,7 +98,6 @@ def run_pca():
         filter_fn=filter_fn,
         dataset_name="PBMC68k",
         output_prefix="pbmc68k",
-        n_components=2,
     )
     plot_pca_results(
         results,

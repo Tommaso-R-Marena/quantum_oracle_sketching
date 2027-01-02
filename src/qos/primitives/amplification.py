@@ -1,3 +1,8 @@
+# Copyright 2026 Haimeng Zhao and co-authors (original work)
+# Copyright 2026 Tommaso R. Marena (modifications)
+# SPDX-License-Identifier: Apache-2.0
+# Derived from primitives.py in https://github.com/haimengzhao/quantum-oracle-sketching
+# and modified; see NOTICE.
 """Quantum primitives: amplitude amplification and related utilities."""
 
 from __future__ import annotations

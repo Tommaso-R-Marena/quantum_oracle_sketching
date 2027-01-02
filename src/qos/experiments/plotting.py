@@ -1,3 +1,8 @@
+# Copyright 2026 Haimeng Zhao and co-authors (original work)
+# Copyright 2026 Tommaso R. Marena (modifications)
+# SPDX-License-Identifier: Apache-2.0
+# Derived from real_datasets/ in https://github.com/haimengzhao/quantum-oracle-sketching
+# and modified; see NOTICE.
 """Shared plotting utilities for real-dataset experiments.
 
 Provides parametric hybrid plots (accuracy vs. machine size) and common
@@ -5,7 +10,6 @@ visualization helpers used across all dataset experiments.
 """
 
 from __future__ import annotations
-
 
 import matplotlib.patheffects as pe
 import matplotlib.pyplot as plt
@@ -126,7 +130,7 @@ def get_sorted_arrays(
     y_mean: list[float] | np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Sort parametric data by the y-axis metric (machine size)."""
-    data = sorted(zip(x_mean, x_std, y_mean), key=lambda item: item[2])
+    data = sorted(zip(x_mean, x_std, y_mean, strict=True), key=lambda item: item[2])
     return (
         np.array([d[0] for d in data]),
         np.array([d[1] for d in data]),
@@ -180,8 +184,7 @@ def finalize_accuracy_plot(
     plt.ylim(*ylim)
     plt.tick_params(direction="in", which="both", top=False, right=True)
     plt.grid(True, which="major", ls="-", alpha=0.1)
-    plt.title(title)
-    plt.tight_layout()
+    plt.title(title, fontsize="medium")
 
     if xticks is not None:
         plt.xticks(xticks, xtick_labels or [f"{100 * x:.0f}%" for x in xticks])
@@ -189,7 +192,7 @@ def finalize_accuracy_plot(
         plt.xlim(*xlim)
 
     if save_path is not None:
-        plt.savefig(save_path)
+        plt.savefig(save_path, bbox_inches="tight")
         print(f"Saved plot to {save_path}")
     if show:
         plt.show()

@@ -1,65 +1,60 @@
+"""k-Forrelation: definition, instances, and the sketched algorithm."""
+
+from __future__ import annotations
+
+import itertools
+import math
+
 import jax
-import jax.numpy as jnp
+import numpy as np
+import pytest
 
 from qos.data.generation import k_forrelation_data
+from qos.experiments.forrelation_benchmark import run_forrelation_benchmark
 
 
-def test_k2_forrelation_matches_paper_formula():
-    key = jax.random.PRNGKey(0)
-    gen = k_forrelation_data(n=3, k=2, key=key)
-    f1 = jax.random.choice(key, jnp.array([-1.0, 1.0]), shape=(8,))
-    f2 = jax.random.choice(jax.random.PRNGKey(1), jnp.array([-1.0, 1.0]), shape=(8,))
-    had = jnp.array(
-        [[1, 1, 1, 1, 1, 1, 1, 1],
-         [1, -1, 1, -1, 1, -1, 1, -1],
-         [1, 1, -1, -1, 1, 1, -1, -1],
-         [1, -1, -1, 1, 1, -1, -1, 1],
-         [1, 1, 1, 1, -1, -1, -1, -1],
-         [1, -1, 1, -1, -1, 1, -1, 1],
-         [1, 1, -1, -1, -1, -1, 1, 1],
-         [1, -1, -1, 1, -1, 1, 1, -1]],
-        dtype=jnp.float32,
-    )
-    manual = float(jnp.mean(f1 * ((had @ f2) / 8.0)))
-    val = gen.compute_exact_forrelation([f1, f2])
-    assert abs(val - manual) < 1e-6
+@pytest.mark.parametrize("k", [1, 2, 3])
+def test_matches_the_defining_sum(k):
+    """Phi = N^{-(k+1)/2} sum f_1(x_1) (-1)^{x_1.x_2} f_2(x_2) ... f_k(x_k)."""
+    gen = k_forrelation_data(n=2, k=k)
+    fs = [np.asarray(f) for f in gen.sample_functions(jax.random.PRNGKey(k))]
+    total = 0.0
+    for xs in itertools.product(range(4), repeat=k):
+        term = math.prod(f[x] for f, x in zip(fs, xs, strict=True))
+        term *= math.prod((-1) ** bin(a & b).count("1") for a, b in itertools.pairwise(xs))
+        total += term
+    assert gen.compute_exact_forrelation(fs) == pytest.approx(total / 4 ** ((k + 1) / 2))
 
 
-def test_quantum_query_zero_error_for_exact_oracle():
-    gen = k_forrelation_data(n=3, k=2, key=jax.random.PRNGKey(1))
-    oracle = jnp.ones((8,), dtype=jnp.complex64)
-    est = gen.quantum_query_algorithm(oracle)
-    assert abs(est - 1.0) < 0.01
+def test_instances_are_far_apart():
+    gen = k_forrelation_data(n=8, k=3)
+    keys = jax.random.split(jax.random.PRNGKey(0), 20)
+    random_phi = [gen.compute_exact_forrelation(gen.sample_functions(k)) for k in keys]
+    planted = [gen.compute_exact_forrelation(gen.sample_forrelated_functions(k)) for k in keys]
+    assert np.sqrt(np.mean(np.square(random_phi))) == pytest.approx(1 / 16, rel=0.5)
+    assert np.mean(planted) == pytest.approx(math.sqrt(2 / math.pi), abs=0.03)
 
 
-def test_classical_complexity_increases_with_k():
-    """N^(1-1/k) increases as k increases for fixed N > 1."""
-    gen2 = k_forrelation_data(n=10, k=2, key=jax.random.PRNGKey(0))
-    gen4 = k_forrelation_data(n=10, k=4, key=jax.random.PRNGKey(1))
-    assert gen4.classical_streaming_complexity(0.1) > gen2.classical_streaming_complexity(0.1)
+def test_noise_flips_the_stated_fraction():
+    key = jax.random.PRNGKey(1)
+    clean = k_forrelation_data(10, 2).sample_functions(key)
+    noisy = k_forrelation_data(10, 2, noise_level=0.3).sample_functions(key)
+    flipped = np.mean([np.mean(np.asarray(a) != np.asarray(b)) for a, b in zip(clean, noisy, strict=True)])
+    assert flipped == pytest.approx(0.3, abs=0.04)
 
 
-def test_noise_degrades_forrelation_estimate():
-    """Noise flips ~noise_level fraction of entries; noisy layers differ from clean.
+def test_sketched_algorithm_converges_as_one_over_m():
+    df = run_forrelation_benchmark(
+        dim=32, num_trials=2, k_values=[2], num_samples_list=[32_000, 128_000], save=False
+    )["dataframe"]
+    err = df["qos_error"].to_numpy()
+    assert err[1] < 0.01
+    assert err[0] / err[1] == pytest.approx(4.0, rel=0.05)
 
-    Works with both the new PRNG-key API (returns list[jax.Array]) and the
-    legacy integer-count API (returns (indices, values) tuple).
-    """
-    clean = k_forrelation_data(n=4, k=3, key=jax.random.PRNGKey(0), noise_level=0.0)
-    noisy = k_forrelation_data(n=4, k=3, key=jax.random.PRNGKey(0), noise_level=0.3)
-    key = jax.random.PRNGKey(42)
 
-    out_clean = clean.sample_functions(key)
-    out_noisy = noisy.sample_functions(key)
-
-    if isinstance(out_clean, tuple):
-        # Legacy API: (indices, values) — values are 1D streams
-        _, v1 = out_clean
-        _, v2 = out_noisy
-        assert float(jnp.mean(jnp.abs(v2 - v1))) >= 0.0  # trivially true; just a smoke test
-    else:
-        # New API: list of k full ±1 arrays
-        clean_stack = jnp.stack(out_clean)   # (k, 2**n)
-        noisy_stack = jnp.stack(out_noisy)   # (k, 2**n)
-        # With noise_level=0.3, ~30% of entries are flipped; diff must be > 0
-        assert float(jnp.mean(jnp.abs(noisy_stack - clean_stack))) > 0.0
+def test_query_scale_and_checks():
+    assert k_forrelation_data(10, 4).classical_query_scale() == pytest.approx(1024**0.75)
+    with pytest.raises(ValueError, match="expected 2"):
+        k_forrelation_data(3, 2).quantum_query_algorithm([np.ones(8)])
+    with pytest.raises(ValueError, match="power of 2"):
+        run_forrelation_benchmark(dim=12, save=False)

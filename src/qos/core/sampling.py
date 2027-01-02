@@ -1,3 +1,8 @@
+# Copyright 2026 Haimeng Zhao and co-authors (original work)
+# Copyright 2026 Tommaso R. Marena (modifications)
+# SPDX-License-Identifier: Apache-2.0
+# Derived from qos_sampling.py in https://github.com/haimengzhao/quantum-oracle-sketching
+# and modified; see NOTICE.
 """Active random-sampling implementation of QOS.
 
 This module assembles each oracle query with randomly sampled data points.
@@ -11,8 +16,6 @@ quantum simulation.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import jax
 import jax.numpy as jnp
 from jax import random
@@ -20,9 +23,6 @@ from jax import random
 from qos.config import DEFAULT_CONFIG, int_dtype, real_dtype
 from qos.data.generation import matrix_data
 from qos.utils.numerical import bitwise_parity_matrix, unnormalized_hadamard_transform
-
-if TYPE_CHECKING:
-    pass
 
 
 def q_state_sketch_flat(
@@ -289,8 +289,9 @@ def q_oracle_sketch_matrix_index(
     Returns:
         Oracle array of shape ``(dims[axis], sparsity, dims[1-axis])``.
     """
-    from qos.qsvt.angles import get_qsvt_angles_sign
     from tqdm import tqdm
+
+    from qos.qsvt.angles import get_qsvt_angles_sign
 
     num_rows = dims[axis]
     bitlength_col = int(jnp.ceil(jnp.log2(dims[1 - axis])))
@@ -400,34 +401,28 @@ def q_oracle_sketch_matrix_index(
     return state_lo
 
 
-def q_oracle_sketch_boolean_adaptive(
+def q_oracle_sketch_boolean_importance(
     data: tuple[jax.Array, jax.Array],
-    dim: int,
-    importance_weights: jax.Array,
+    sampling_probs: jax.Array,
 ) -> jax.Array:
-    """Construct an active-sampling adaptive Boolean oracle sketch.
+    """Boolean phase-oracle sketch from samples with a known, non-uniform law.
+
+    A draw of ``x`` contributes the phase ``pi * f(x) / (M * p(x))``, so the
+    total phase has mean ``pi * f(x)`` whatever ``p`` is, and standard deviation
+    ``pi * sqrt((1 - p(x)) / (M * p(x)))`` where ``f(x) = 1``. The rarest input
+    with ``f = 1`` therefore sets the error.
 
     Args:
-        data: Tuple ``(sampled_indices, sampled_values)`` from adaptive sampling.
-        dim: Oracle dimension ``N``.
-        importance_weights: Sampling distribution ``w`` of shape ``(dim,)``.
+        data: Tuple ``(sampled_indices, sampled_values)`` with indices drawn
+            from ``sampling_probs`` and values in {0, 1}.
+        sampling_probs: The distribution ``p``, shape ``(dim,)``.
 
     Returns:
-        Diagonal phase vector of shape ``(dim,)`` approximating ``(-1)^{f(x)}``.
-
-    Mathematical note:
-        This is the active-sampling analogue of the adaptive theorem extension
-        built on Zhao et al. 2026, Theorem D.12 with ``p_max`` replaced by
-        pilot-estimated adaptive ``p_max``.
+        Diagonal of the phase oracle for this data, shape ``(dim,)``.
     """
     sampled_indices, sampled_values = data
     num_samples = sampled_indices.shape[0]
-    t = jnp.pi * dim
-    weighted_phase = jnp.zeros((dim,), dtype=real_dtype)
-    safe_w = jnp.maximum(importance_weights, 1e-12)
-    reweight = sampled_values / safe_w[sampled_indices]
-    weighted_phase = weighted_phase.at[sampled_indices].add(reweight)
-    support_est = jnp.maximum(jnp.sum(importance_weights > 0), 1.0)
-    weighted_phase = weighted_phase * (t / num_samples) / support_est
-    log_diag = jnp.log1p(jnp.expm1(1j * weighted_phase))
-    return jnp.exp(log_diag)
+    probs = jnp.asarray(sampling_probs, dtype=real_dtype)
+    step = jnp.pi * sampled_values / (num_samples * probs[sampled_indices])
+    phase = jnp.zeros(probs.shape, dtype=real_dtype).at[sampled_indices].add(step)
+    return jnp.exp(1j * phase)

@@ -39,8 +39,9 @@ def test_adata_is_preprocessed_detects_hvg_column():
 
 
 def test_preprocess_counts_skips_renormalize_on_scaled_data():
-    from qos.experiments.real_datasets.pbmc68k.pbmc_utils import _preprocess_counts
     import pandas as pd
+
+    from qos.experiments.real_datasets.pbmc68k.pbmc_utils import _preprocess_counts
 
     X = np.array([[-0.5, 1.2, 0.0], [0.3, -1.1, 0.8]])
 
@@ -73,8 +74,9 @@ def test_preprocess_counts_skips_renormalize_on_scaled_data():
 
 
 def test_binarise_labels_finds_cd14_in_bulk_labels():
-    from qos.experiments.real_datasets.pbmc68k.pbmc_utils import _binarise_labels
     import pandas as pd
+
+    from qos.experiments.real_datasets.pbmc68k.pbmc_utils import _binarise_labels
 
     class _Obs:
         columns = ["bulk_labels"]
@@ -90,16 +92,31 @@ def test_binarise_labels_finds_cd14_in_bulk_labels():
     np.testing.assert_array_equal(labels, [1, 0, 1])
 
 
+def test_binarise_labels_refuses_to_invent_labels():
+    """Numbered clusters do not say which cells are monocytes."""
+    import pandas as pd
+
+    from qos.experiments.real_datasets.pbmc68k.pbmc_utils import _binarise_labels
+
+    class _Fake:
+        obs = pd.DataFrame({"leiden": ["0", "1", "2"]})
+        obsm = {"X_pca": np.array([[1.0], [2.0], [3.0]])}
+        n_obs = 3
+
+    with pytest.raises(ValueError, match="annotation"):
+        _binarise_labels(_Fake())
+
+
 @pytest.mark.filterwarnings(
     "ignore:scvelo PBMC68k download failed:UserWarning"
 )
 def test_load_pbmc68k_reduced_fallback_runs_without_nan():
   """Smoke test: reduced fallback must not re-normalize into NaNs."""
   pytest.importorskip("scanpy")
-  from qos.experiments.real_datasets.pbmc68k.pbmc_utils import load_pbmc68k
-
   # Force fallback by breaking scvelo import inside loader.
   import builtins
+
+  from qos.experiments.real_datasets.pbmc68k.pbmc_utils import load_pbmc68k
 
   real_import = builtins.__import__
 

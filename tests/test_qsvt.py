@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import jax.numpy as jnp
-import numpy as np
-import pytest
 from jax import random
 
 from qos.qsvt.angles import (
@@ -15,10 +13,7 @@ from qos.qsvt.angles import (
 from qos.qsvt.transform import apply_qsvt, apply_qsvt_diag, apply_qsvt_imperfect
 from qos.utils.numerical import (
     get_block_encoded,
-    halmos_dilation,
     hermitian_block_encoding,
-    is_hermitian,
-    is_unitary,
     random_halmos_dilation,
 )
 

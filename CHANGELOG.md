@@ -5,6 +5,91 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.0.0] — unreleased
+
+Withdraws the main claims of version 1, which do not hold, and replaces them with
+results that do. [`archive/v1/README.md`](archive/v1/README.md) goes through them.
+
+### Licence and credit
+- The licence is Apache-2.0 again. The core code is derived from
+  [haimengzhao/quantum-oracle-sketching](https://github.com/haimengzhao/quantum-oracle-sketching),
+  which is under that licence. The first upload here said so; the notices were
+  removed later. `NOTICE` maps each derived file to its source.
+
+### Added
+- `qos.core.channel`: the exact averaged channel of the sketch, its diamond
+  distance to the target in closed form, and a matching lower bound. The constant
+  in Theorem D.12 of Zhao et al. turns out to be optimal.
+- `qos.core.symmetric_sketch`: a sketch that rotates for both labels. It needs up to four
+  times fewer samples, its averaged channel is exactly a mixture of the oracle and a
+  measurement, and the error can be subtracted from estimates. A lower bound shows that
+  address-local protocols cannot do better by more than 1.23 samples per input.
+- `qos.core.memory_bound`: for a fixed error and large `N`, no device with `o(N)` qubits of
+  memory needs fewer samples than the symmetric sketch, up to about one per input.
+- `qos.core.phase_sketch`: the symmetric sketch for real-valued and noisy data, with its
+  exact channel and a lower bound.
+- `lean/`: Lean 4 proofs of the main theorems about the symmetric sketch, and of part of the
+  memory bound, built in CI.
+- Credit to Granet and Dreyer, who found earlier that gates of a fixed angle at Poisson
+  distributed times give an exact evolution times a known factor.
+- `qos.theory.sample_bounds`: cost of four strategies for sparse functions, a lower
+  bound that holds for every method, and a simulation that uses drawn data only.
+- `q_oracle_sketch_boolean_known_support` and `q_oracle_sketch_boolean_importance`,
+  for data sources that are not uniform.
+- `scripts/analyze_hardware_run.py`: the recorded IBM run next to a perfect device
+  and random bits.
+- Notebook `02_results_walkthrough`.
+- A new paper draft in `paper/`, limited to what is proved or measured here.
+
+### Changed (breaking)
+- `q_oracle_sketch_boolean_adaptive` draws a real pilot sample. It returns
+  `(diag, M, known_mask)`, and its default `pilot_frac` is 0.5.
+- `qos.theory.hierarchical_sketch` → `partitioned_sketch`, `variational_warmstart` →
+  `walsh_learning`, `adaptive_lower_bound` → `sample_bounds`, all with new contents.
+- `InterferometricClassicalShadow` predicts from its stored snapshots and discards
+  the state after measuring. `predict` returns real and imaginary parts.
+- `qos.primitives.noise_model`: `noisy_sketch_bound`, `optimal_sample_count`,
+  `required_sample_count` and `noise_threshold` replace `crossover_sample_count`,
+  `compose_sketch_and_noise_error`, `apply_to_diagonal` and
+  `apply_to_block_encoding`.
+- `k_forrelation_data` uses the standard normalisation, and can produce forrelated
+  instances. The benchmark now sketches all `k` oracles.
+- `k_forrelation_data` no longer takes a key in the constructor; pass it to the
+  sampling methods.
+
+### Fixed
+- `q_oracle_sketch_matrix_index` returned the exact answer whatever the number of
+  samples. It sketches again, as in the original code.
+- The sampling-based adaptive oracle applied the wrong phase.
+- `crossover_sample_count` returned 1 when the target could not be reached.
+- The repeated-data benchmark ran where the error is saturated and showed no trend.
+- `run_notebooks_headless.py` returned success when notebooks failed, and could run
+  an installed copy of `qos` instead of this checkout.
+- Missing import in `examples/real_datasets/imdb/imdb_utils.py`.
+- The PCA sweep made dense copies of sparse data and ran out of memory on
+  20 Newsgroups.
+- The PBMC3k "cell types" were not cell types: cells were labelled by whether their
+  first principal component was above the median. The loader now uses the published
+  annotation, and raises an error if labels are missing.
+- Accuracies on PBMC68k and Dorothea were reported without saying that always
+  predicting the larger class scores 96% and 90%. The sweeps now record balanced
+  accuracy and that baseline, and the notebook weights the classes equally, as the
+  paper does. The comparison with the accuracies of Zhao et al. is gone, because the
+  tasks differ and the reference numbers had no source.
+- The PCA sweep used the qubit formula for classification, and measured variance
+  against the reduced data, so dropping features seemed to help. It now uses the
+  measure of Zhao et al.
+- All five scripts in `examples/real_datasets` crashed on import.
+- The paper draft did not compile. CI now builds it, and runs the linter and the
+  type checker.
+
+### Removed
+- The old modules and their tests, which are replaced by the ones above. They remain
+  in the git history (commit `58218d3`). Old drafts, notebooks, results and reports
+  moved to `archive/v1`.
+
+---
+
 ## [1.3.4] — 2026-06-19
 
 Publication bundle and scientific-rigor pass.

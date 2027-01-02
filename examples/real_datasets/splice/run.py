@@ -1,33 +1,37 @@
+# Copyright 2026 Haimeng Zhao and co-authors (original work)
+# Copyright 2026 Tommaso R. Marena (modifications)
+# SPDX-License-Identifier: Apache-2.0
+# Derived from real_datasets/ in https://github.com/haimengzhao/quantum-oracle-sketching
+# and modified; see NOTICE.
 """Splice Junction classification experiment (k-mer features)."""
 
 from __future__ import annotations
 
 import argparse
-import os
-import sys
 
 import numpy as np
-from tqdm import tqdm
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-from shared import plot_experiment_results, run_classification_experiment
+from qos.experiments.real_datasets.shared import (
+    plot_experiment_results,
+    run_classification_experiment,
+)
 
 SPLICE_MIN_SAMPLES = list(np.unique(np.logspace(np.log10(1), np.log10(1000), 55).astype(int)))
 
 
 def load_splice_data(binary: bool = True):
-    from ucimlrepo import fetch_ucirepo
-    from sklearn.preprocessing import LabelEncoder
-    import scipy.sparse as sp
     from collections import Counter
+
+    import scipy.sparse as sp
+    from sklearn.preprocessing import LabelEncoder
+    from ucimlrepo import fetch_ucirepo
 
     dataset = fetch_ucirepo(id=69)
     X_df = dataset.data.features
     y_df = dataset.data.targets
 
     sequences = []
-    for idx, row in X_df.iterrows():
+    for _, row in X_df.iterrows():
         seq = ''.join(str(v).upper() for v in row.values)
         sequences.append(seq)
 
@@ -35,7 +39,7 @@ def load_splice_data(binary: bool = True):
 
     if binary:
         mask = (labels == 'EI') | (labels == 'IE')
-        sequences = [s for s, m in zip(sequences, mask) if m]
+        sequences = [s for s, m in zip(sequences, mask, strict=True) if m]
         labels = labels[mask]
 
     # k-mer features
@@ -117,7 +121,7 @@ def run_svm():
 
 
 def run_pca():
-    from shared import run_pca_experiment, plot_pca_results
+    from qos.experiments.real_datasets.shared import plot_pca_results, run_pca_experiment
     X, y = load_splice_data(binary=True)
     results = run_pca_experiment(
         X, y,
@@ -125,7 +129,6 @@ def run_pca():
         filter_fn=filter_fn,
         dataset_name="Splice Junction",
         output_prefix="splice",
-        n_components=2,
     )
     plot_pca_results(
         results,

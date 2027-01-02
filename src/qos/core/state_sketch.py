@@ -1,3 +1,8 @@
+# Copyright 2026 Haimeng Zhao and co-authors (original work)
+# Copyright 2026 Tommaso R. Marena (modifications)
+# SPDX-License-Identifier: Apache-2.0
+# Derived from qos.py in https://github.com/haimengzhao/quantum-oracle-sketching
+# and modified; see NOTICE.
 """Quantum state sketching: prepare quantum states from classical vector samples.
 
 This module implements state sketching primitives for benchmarking.
@@ -12,17 +17,12 @@ by default.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import jax
 import jax.numpy as jnp
 from jax import random
 
 from qos.config import DEFAULT_CONFIG, complex_dtype, int_dtype, real_dtype
 from qos.utils.numerical import bitwise_parity_matrix, fwht
-
-if TYPE_CHECKING:
-    pass
 
 
 def q_state_sketch_flat(
@@ -190,9 +190,9 @@ def q_kernel_estimate(
     Returns:
         Real scalar kernel value in ``[0,1]``.
 
-    Mathematical note:
-        Extends Zhao et al. 2026 Theorem F.16 from linear prediction to
-        interferometric kernel prediction.
+    Note:
+        Computed directly from the two state vectors. On hardware this would be
+        a swap test, not a classical shadow.
     """
     nx = jnp.linalg.norm(state_x)
     nz = jnp.linalg.norm(state_z)
@@ -232,23 +232,23 @@ def q_interferometric_kernel_shadow(
     test_state: jax.Array,
     regularization: float = 1e-4,
 ) -> float:
-    """Predict a binary label using an interferometric kernel-shadow rule.
+    """Predict a binary label with a quantum-kernel classifier.
+
+    The score is ``sum_i alpha_i |<psi_i|psi_test>|^2``, computed directly from
+    the state vectors. Despite its name this function does not use a classical
+    shadow; see ``qos.theory.interferometric_shadow`` for that. The name is kept
+    so that existing code keeps working.
 
     Args:
         train_states: Array with shape ``(n_train, dim)``.
-        train_labels: Label vector with shape ``(n_train,)`` and entries \u00b11.
-        alpha: Dual weights with shape ``(n_train,)`` from fit_kernel_svm_from_states.
+        train_labels: Unused; kept for compatibility.
+        alpha: Dual weights with shape ``(n_train,)`` from
+            :func:`fit_kernel_svm_from_states`.
         test_state: Test state with shape ``(dim,)``.
-        regularization: Additive stabilizer applied to the sign of the score.
+        regularization: Added to the magnitude of the score before the sign.
 
     Returns:
-        Predicted class as ``+1.0`` or ``-1.0``.
-
-    Mathematical note:
-        Implements score = sum_i alpha_i * |<psi_i|psi_test>|^2, then returns
-        sign(score). Generalizes Zhao et al. 2026 interferometric shadow by
-        replacing linear inner products with quantum kernel evaluations
-        K(x,z) = |<psi(x)|psi(z)>|^2.
+        Predicted class as ``+1.0`` or ``-1.0`` (``0.0`` for a zero score).
     """
     del train_labels
     overlaps = jnp.einsum('id,d->i', train_states.conj(), test_state)

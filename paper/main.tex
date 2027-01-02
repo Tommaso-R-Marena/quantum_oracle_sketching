@@ -1,84 +1,681 @@
-\documentclass[twocolumn,prl,showpacs,preprintnumbers,amsmath,amssymb]{revtex4-2}
+% Draft. Build from this folder with:  latexmk -pdf main.tex
+% Prepared with the help of an AI assistant. The author has not yet checked the
+% proofs; do that, and follow the venue's rules on AI use, before submitting.
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.6cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,graphicx}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{microtype}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+\graphicspath{{../results/figures/}}
 
-% ============================================================
-% PACKAGES
-% ============================================================
-\usepackage{amsmath, amssymb, amsthm}
-\usepackage{algorithm, algpseudocode}
-\usepackage{booktabs}
-\usepackage{graphicx}
-\usepackage{hyperref}
-\usepackage{xcolor}
-\usepackage{braket}
-\usepackage{mathtools}
-\usepackage{cleveref}
-
-% ============================================================
-% THEOREM ENVIRONMENTS
-% ============================================================
-\newtheorem{theorem}{Theorem}[section]
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
 \newtheorem{lemma}[theorem]{Lemma}
 \newtheorem{corollary}[theorem]{Corollary}
-\newtheorem{proposition}[theorem]{Proposition}
-\newtheorem{definition}[theorem]{Definition}
-\newtheorem{remark}[theorem]{Remark}
 
-% ============================================================
-% CUSTOM COMMANDS
-% ============================================================
-\DeclareMathOperator{\supp}{supp}
+\newcommand{\ket}[1]{|#1\rangle}
+\newcommand{\bra}[1]{\langle#1|}
+\newcommand{\ketbra}[2]{\ket{#1}\bra{#2}}
+\newcommand{\braket}[2]{\langle#1|#2\rangle}
+\newcommand{\dnorm}[1]{\lVert#1\rVert_\diamond}
+\newcommand{\tnorm}[1]{\lVert#1\rVert_1}
 \newcommand{\eps}{\varepsilon}
-\newcommand{\C}{\mathbb{C}}
-\newcommand{\R}{\mathbb{R}}
-\newcommand{\N}{\mathbb{N}}
-\newcommand{\ket}[1]{\left|#1\right\rangle}
-\newcommand{\bra}[1]{\left\langle#1\right|}
-\newcommand{\brakett}[2]{\left\langle#1\middle|#2\right\rangle}
-\newcommand{\norm}[1]{\left\|#1\right\|}
-\newcommand{\abs}[1]{\left|#1\right|}
-\newcommand{\ceil}[1]{\left\lceil#1\right\rceil}
-\newcommand{\Re}{\operatorname{Re}}
-\newcommand{\Im}{\operatorname{Im}}
-\newcommand{\E}{\mathbb{E}}
-\newcommand{\Var}{\operatorname{Var}}
-\newcommand{\QOS}{\textsc{QOS}}
-\newcommand{\Zhao}{Zhao et al.~\cite{zhao2026exponential}}
+\newcommand{\e}{\mathrm{e}}
+\newcommand{\iu}{\mathrm{i}}
+\newcommand{\conj}[1]{\overline{#1}}
+\DeclareMathOperator{\real}{Re}
+\DeclareMathOperator{\diag}{diag}
 
-% ============================================================
-% DOCUMENT
-% ============================================================
+\title{Quantum oracle sketching for Boolean functions:\\ the exact error, and how to reduce it}
+\author{Tommaso R. Marena\\
+\small Department of Mathematics and Statistics, The Catholic University of America, Washington, DC\\
+\small \texttt{marena@cua.edu}}
+\date{Draft, not submitted}
+
 \begin{document}
-
-\title{Adaptive Quantum Oracle Sketching with Sublinear Sample Complexity}
-
-\author{Tommaso R. Marena}
-\affiliation{Department of Mathematics and Statistics, The Catholic University of America, Washington, DC 20064}
-\email{marena@cua.edu}
-
-\date{\today}
-
-\begin{abstract}
-We present three improvements to the quantum oracle sketching framework of Zhao et al.\ (2026), which constructs a phase-oracle diagonal at cost $O(NQ^2)$ for domain size $N$ and $Q$ linear queries.  For $K$-sparse Boolean functions and Fourier-sparse signals with $K_F$ dominant modes, this cost is not necessary.  (1)~Adaptive importance sampling reduces cost to $O(KQ^2)$, improving by $N/K$ with matching lower bounds.  (2)~$k$-level hierarchical composition yields $O(NQ^{2-1/k})$ query dependence.  (3)~Variational warmstart lowers effective dimension to $K_F$.  Combined, samples scale as $O(K_F Q^{2-1/k})$, a $76{,}000$-fold reduction at $N=2^{20}$, $K_F=64$, $Q=100$, $k=3$.  Open-source JAX implementations, proofs, and companion Colab notebooks validate all four contributions.
-\end{abstract}
-
 \maketitle
 
-\input{sections/introduction}
-\input{sections/background}
-\input{sections/main_theorem}
-\input{sections/core_scaling}
-\input{sections/sec51_adaptive}
-\input{sections/sec52_hierarchical}
-\input{sections/sec53_variational}
-\input{sections/sec54_shadow}
-\input{sections/experiments}
-\input{sections/conclusion}
+\begin{abstract}
+\noindent
+Quantum oracle sketching, introduced by Zhao et al., builds the oracle of a quantum
+algorithm from a stream of random classical samples without storing them. For a
+Boolean function on $N$ inputs and uniform samples, we compute the averaged channel
+of the sketch and its diamond distance to the phase oracle in closed form. If the
+function has $K\ge 2$ ones and the number of samples $M$ is large, the distance is
+$(1-1/K)\,2\pi^2N/M$ to leading order. The constant in the sample bound of Zhao et
+al.\ is therefore optimal for their sketch. A small change does better: if both labels
+rotate the phase, in opposite directions, the averaged channel is exactly a mixture of
+the oracle and a measurement of the input. This takes up to four times fewer samples,
+and the error can be subtracted from estimates without knowing~$f$. We prove that no
+protocol that acts only on the sampled input saves more than about one further sample
+per input. For large~$N$ the same limit holds for every device whose memory has $o(N)$
+qubits, whatever it stores. The sketch extends to real-valued and noisy data. Much of
+this part is checked in Lean. We also ask whether a sparse function
+needs fewer samples. On uniform data it does not: every method needs about
+$N\ln(1/\eps)$ samples even if $K=1$, and storing the ones that appear is nearly
+optimal. Finally, we give the exact variance of the interferometric classical shadow
+used for readout, and the best number of samples when every sample adds gate noise.
+\end{abstract}
 
-\appendix
-\input{sections/appendix_lean}
-\input{sections/appendix_phase_time}
-\input{sections/appendix_datasets}
+\section{Introduction}
 
+Zhao et al.~\cite{zhao2026exponential} showed how to run a quantum query algorithm
+on a classical data set that is too large to store. Every random sample $(x,f(x))$
+triggers one small rotation and is then forgotten. After enough samples the
+rotations add up to the oracle of~$f$. The number of samples is the main cost of
+the method, and their Theorem~D.12 bounds it from above.
+
+This note makes that bound exact for the most basic case, the phase oracle of a
+Boolean function with uniform samples. The averaged sketch multiplies the density
+matrix entrywise by a matrix with three distinct values, and its distance to the
+target reduces to a maximisation over one number (\cref{prop:exact}). The answer
+shows how good the bound is, and that its constant cannot be improved
+(\cref{cor:tight}).
+
+The constant can be improved by changing the sketch. \Cref{sec:symmetric} describes a
+variant that needs $\pi^2/(2\eps)$ samples per input for diamond error~$\eps$, up to a small constant,
+instead of $2\pi^2/\eps$. \Cref{thm:lower} shows that no protocol that acts
+only on the sampled input can do better by more than $1.23$ samples per input, for errors
+up to about~$1.2$. \Cref{thm:memory} removes the restriction: a device may store samples
+or anything else, and still gains nothing beyond this if its memory is $o(N)$ qubits.
+\Cref{prop:phases} treats real-valued data.
+
+\Cref{sec:sparse} turns to functions with few ones. It is tempting to expect that
+the number of samples scales with the number of ones $K$ instead of $N$. We show
+that this is impossible for uniform data, whatever the method, and that splitting
+the domain into blocks does not help either. \Cref{sec:shadow,sec:noise} treat the
+readout of a trained model and the effect of noise.
+
+The tools are standard: the analysis of averaged random gates goes back to the
+mixing lemma~\cite{hastings2017turning,campbell2017shorter} and randomised
+compiling of Hamiltonian evolution~\cite{campbell2019random}. Granet and
+Dreyer~\cite{granet2024continuous} found that gates of a fixed angle at Poisson distributed
+times give the exact evolution times a known factor; related random angles appear
+in~\cite{koczor2024probabilistic,kiumi2025tepai}. Our modified sketch rests on the same fact. Explicit sample bounds are
+also known for the related task of simulating a Hamiltonian given as copies of a
+quantum state~\cite{go2024sample}. All statements were also checked numerically. The code extends that of Zhao et al.~\cite{qoscode}.
+
+\section{The averaged sketch}
+\label{sec:channel}
+
+Let $f:\{0,\dots,N-1\}\to\{0,1\}$ have $K\ge1$ ones. The sketch draws $M$
+independent uniform inputs $x_i$ and applies
+$\exp\!\big(\iu\theta f(x_i)\ketbra{x_i}{x_i}\big)$ for each, with
+$\theta=\pi N/M$. The target is the phase oracle $U=\sum_x(-1)^{f(x)}\ketbra xx$.
+Write $\mathcal C$ for the channel of the sketch averaged over the samples and
+$\mathcal U$ for $\rho\mapsto U\rho U^\dagger$. We measure error by
+$\dnorm{\mathcal C-\mathcal U}\in[0,2]$.
+
+In a single run, input $x$ acquires the phase $\theta m_xf(x)$, where $m_x$ counts
+how often $x$ was drawn. Averaging over the multinomial counts gives
+$\mathcal C(\rho)=C\circ\rho$, the entrywise product, with $C_{xx}=1$ and, for
+$x\neq y$,
+\begin{equation}
+  C_{xy}=\begin{cases}
+    1 & f(x)=f(y)=0,\\[2pt]
+    b=\big(1+\tfrac{\e^{\iu\theta}-1}{N}\big)^M & f(x)=1,\ f(y)=0,\\[2pt]
+    c=\big(1-\tfrac4N\sin^2\tfrac\theta2\big)^M & f(x)=f(y)=1,
+  \end{cases}
+  \label{eq:channel}
+\end{equation}
+and $C_{xy}=\conj b$ if $f(x)=0$, $f(y)=1$. Indeed, samples are independent, so each
+entry is the $M$th power of the average of
+$\exp(\iu\theta f(x)\mathbf 1[z=x]-\iu\theta f(y)\mathbf 1[z=y])$ over one draw $z$.
+
+\begin{lemma}\label{lem:schur}
+Let $D$ be a Hermitian matrix and $\Phi(\rho)=D\circ\rho$. Then
+\[
+  \dnorm\Phi=\max_w g(w),\qquad
+  g(w)=\tnorm{\sqrt w\,D\sqrt w},
+\]
+where $w$ runs over probability vectors and $\sqrt w=\diag(\sqrt{w_x})$. The
+function $g$ is concave.
+\end{lemma}
+\begin{proof}
+$\Phi$ preserves Hermiticity, so the norm is attained at a pure state of system and
+ancilla~\cite{watrous2018theory}, $\ket\psi=\sum_x\sqrt{w_x}\ket x\ket{\phi_x}$. Then
+$(\Phi\otimes\mathrm{id})(\ketbra\psi\psi)=W\sqrt w\,D\sqrt w\,W^\dagger$ with the
+isometry $W\ket x=\ket x\ket{\phi_x}$, which preserves the trace norm. For concavity,
+let $w=sw'+(1-s)w''$ and consider
+$\sqrt s\ket{\psi'}\ket0+\sqrt{1-s}\ket{\psi''}\ket1$, where $\psi',\psi''$ have
+weights $w',w''$. Its system weights are $w$, so its value is $g(w)$. Dephasing the
+flag qubit commutes with $\Phi$, does not increase the trace norm, and leaves
+$sg(w')+(1-s)g(w'')$.
+\end{proof}
+
+\begin{proposition}\label{prop:exact}
+Let $\gamma=(1-\frac1K)(1-c)$. Then
+\begin{equation}
+  \dnorm{\mathcal C-\mathcal U}=\max_{q}\Big\{\gamma q+
+  \sqrt{\gamma^2q^2+4|1+b|^2q(1-q)}\Big\},
+  \label{eq:exact}
+\end{equation}
+where $q\in[0,1]$ if $K<N$ and $q=1$ if $K=N$. If $\gamma\ge|1+b|$ or $K=N$, this is
+equal to $2(1-\frac1K)(1-c)$.
+\end{proposition}
+\begin{proof}
+Conjugating with $U$ does not change trace norms. It turns the difference into
+entrywise multiplication by the matrix $D$ with $D_{xy}=-(1-c)$ for distinct ones
+$x,y$ of $f$, $D_{xy}=-(1+b)$ or its conjugate if exactly one of them is a one, and
+$D_{xy}=0$ otherwise. $D$ is invariant under permutations of the ones and of the
+zeros. By concavity an optimal $w$ is constant on each set, with total weight $q$ on
+the ones.
+
+On the $K-1$ dimensions of vectors supported on the ones and orthogonal to the
+constant vector, $\sqrt w D\sqrt w$ acts as $q(1-c)/K$. This contributes $\gamma q$.
+On vectors supported on the zeros and orthogonal to the constant vector it vanishes.
+On the two constant vectors it acts as
+\[
+  \begin{pmatrix}-\gamma q&-(1+b)\sqrt{q(1-q)}\\
+  -\conj{(1+b)}\sqrt{q(1-q)}&0\end{pmatrix}.
+\]
+Its eigenvalues have opposite signs, and their absolute values sum to the square root
+in~\eqref{eq:exact}. The maximand is concave in $q$ with slope
+$2(\gamma^2-|1+b|^2)/\gamma$ at $q=1$. If this is not negative, the maximum is at
+$q=1$.
+\end{proof}
+
+\begin{corollary}\label{cor:tight}
+For fixed $N$ and $K$, as $M\to\infty$,
+\[
+  \dnorm{\mathcal C-\mathcal U}=\kappa\,\frac{2\pi^2N}{M}+O(M^{-2}),\qquad
+  \kappa=\begin{cases}1-\frac1K&K\ge2,\\[2pt]\frac14\big(1-\frac1N\big)&K=1.\end{cases}
+\]
+\end{corollary}
+\begin{proof}
+Expanding \eqref{eq:channel} gives $1-c=\pi^2N/M+O(M^{-2})$ and
+$|1+b|=\frac{\pi^2N}{2M}(1-\frac1N)+O(M^{-2})$. For $K\ge2$ we have
+$1-\frac1K\ge\frac12>\frac12(1-\frac1N)$, so $\gamma\ge|1+b|$ for large $M$ and
+\cref{prop:exact} applies. For $K=1$, $\gamma=0$, and the maximum $|1+b|$ is attained
+at $q=\frac12$.
+\end{proof}
+
+Theorem~D.12 of~\cite{zhao2026exponential} states that
+$M\ge2p_{\max}t^2/\eps$ samples suffice for error~$\eps$. Here $p_{\max}=1/N$ and
+$t=\pi N$, so the bound on the error is $2\pi^2N/M$. By \cref{cor:tight} the constant
+$2$ cannot be replaced by a smaller one that works for all $N$ and $K$. This concerns
+their sketch. Their Theorem~D.14 shows that the order of the bound is optimal for all
+methods. \Cref{fig:error} and \cref{tab:samples} show how close the two are.
+
+A preprint on the same method~\cite{sepulveda2026optimality} states the bound
+$\pi^2N/M\,(1+o(1))$ for the averaged channel in the same norm. By \cref{cor:tight}
+this is too small by up to a factor of two. For $N=K=8$ and $M=400$ it gives $0.197$,
+while the exact value is $0.313$, which a simulation of the protocol confirms. The
+smaller value is correct, to leading order, for $2\lVert\mathbb EV-U\rVert$, where $V$
+is the random unitary of one run. That quantity misses the loss of coherence between
+two ones of~$f$.
+
+Two remarks. First, one run of the sketch is much less accurate than the average: its
+phases fluctuate by $\pi\sqrt{(1-1/N)N/M}$, so its error falls as $M^{-1/2}$. Second, if $Q$
+independent sketches act one after the other, coherences multiply and $c$ becomes
+$c^Q$. The error grows linearly in $Q$ to first order, so the total number of samples
+grows as $Q^2$, as in Theorem~D.13 of~\cite{zhao2026exponential}.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{channel_error.pdf}
+  \caption{Left: exact diamond distance of the averaged channel, the bound
+  $2\pi^2N/M$, the largest error $\max_x|\e^{\iu\theta m_xf(x)}-(-1)^{f(x)}|$ of single
+  runs (mean of 2,000), and the total variation distance of the output of
+  $H^{\otimes n}\mathcal C H^{\otimes n}$ on $\ket{0^n}$. Right: exact distance divided
+  by the bound at $M=10^8$, against $1-1/K$.}
+  \label{fig:error}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \caption{Samples needed for diamond error $0.1$ when half of the inputs are ones,
+  computed from \cref{prop:exact}, and the sufficient number from Theorem~D.12.}
+  \label{tab:samples}
+  \small
+  \input{../results/tables/table_sample_complexity.tex}
+\end{table}
+
+\section{A sketch with four times fewer samples}
+\label{sec:symmetric}
+
+The sketch of \cref{sec:channel} rotates only for label~1. Rotate instead for both
+labels, by opposite angles: a sample $(x,b)$ applies
+$\exp\!\big(\iu(-1)^b\alpha\ketbra xx\big)$. Let the number of samples be Poisson
+distributed with mean $\lambda N$, so $\lambda$ is the mean number of samples per
+input. The two labels have to end up half a turn apart. Now each moves a quarter turn,
+and noise grows with the square of the distance, which suggests a gain of four.
+
+\begin{proposition}\label{prop:symmetric}
+Let $\lambda\sin\alpha=\pi/2$ and
+$c=\e^{-2\lambda(1-\cos\alpha)}=\e^{-\pi\tan(\alpha/2)}$. The averaged channel of the
+symmetric sketch is exactly
+\begin{equation}
+  \mathcal S=c\,\mathcal U+(1-c)\,\mathcal D ,
+  \qquad \mathcal D(\rho)=\sum_x\ketbra xx\rho\ketbra xx ,
+  \label{eq:mixture}
+\end{equation}
+for every $f$, and $\dnorm{\mathcal S-\mathcal U}=2(1-c)(1-\frac1N)$.
+\end{proposition}
+\begin{proof}
+Write $s_x=(-1)^{f(x)}$. Input $x$ collects the phase $s_x\alpha m_x$, where the counts
+$m_x$ are independent Poisson variables with mean $\lambda$. The average of
+$\e^{\iu s_x\alpha m_x}$ is
+$\exp(\lambda(\e^{\iu s_x\alpha}-1))=\iu s_x\e^{-\lambda(1-\cos\alpha)}$. For $x\ne y$
+the entry $\rho_{xy}$ is therefore multiplied by $(\iu s_x)(-\iu s_y)c=c\,s_xs_y$, and
+diagonal entries are unchanged. This is \eqref{eq:mixture}. (The factor
+$\e^{-\pi\tan(\alpha/2)}$ is that of equation~(10) in~\cite{granet2024continuous}.) For the norm, let
+$Z=\sum_x\e^{2\pi\iu x/N}\ketbra xx$. Then $\mathcal D$ is the average of the $N$
+channels $\rho\mapsto Z^kU\rho U^\dagger Z^{-k}$, and $k=0$ gives $\mathcal U$. So
+$\mathcal D-\mathcal U$ is $1-\frac1N$ times a difference of two channels. The
+uniform superposition attains the resulting bound.
+\end{proof}
+
+Put $\delta=\frac\eps2/(1-\frac1N)$ and $\ell=\ln\frac1{1-\delta}$. Solving
+$1-c=\delta$ shows that diamond error $\eps$ takes exactly
+\begin{equation}
+  \lambda=\frac{\pi^2}{4\ell}+\frac\ell4\;\le\;\frac{\pi^2}{2\eps}+\frac\eps8
+  \label{eq:rate}
+\end{equation}
+samples per input; the inequality holds for $\delta\le0.95$. By \cref{cor:tight} the original sketch needs
+$4(1-\frac1K)/(1-\frac1N)$ times as many for $K\ge2$, to leading order, and equally many for $K=1$
+(\cref{fig:symmetric}, \cref{tab:symmetric}).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{symmetric_sketch.pdf}
+  \caption{Left: exact diamond distance of both sketches and the lower bound of
+  \cref{thm:lower}. Right: Grover search for one of 16 items with three sketched
+  queries. The correction~\eqref{eq:cancel} removes the bias at every number of samples.
+  Error bars are two standard errors from 40,000 simulated runs.}
+  \label{fig:symmetric}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \caption{Samples per input for diamond error $\eps$, with $N=1024$ and $K=512$.}
+  \label{tab:symmetric}
+  \small
+  \input{../results/tables/table_symmetric_costs.tex}
+\end{table}
+
+\paragraph{Subtracting the error.} Equation~\eqref{eq:mixture} can be inverted,
+\begin{equation}
+  \mathcal U=\frac1c\,\mathcal S-\frac{1-c}c\,\mathcal D ,
+  \label{eq:cancel}
+\end{equation}
+and the coefficients do not depend on $f$. This allows probabilistic error
+cancellation~\cite{temme2017error}. Replace each query by $\mathcal S$ with probability
+$1/(2-c)$ and by $\mathcal D$ otherwise, and multiply the outcome by $((2-c)/c)^Q$, with
+a minus sign for each $\mathcal D$. The mean is the value for the perfect oracle. The
+method normally relies on a model of the noise, which here is exact. With
+$\lambda\approx\pi^2Q$, an acceptance probability is found to standard error $\sigma$
+from about $\e\pi^2NQ^2/\sigma^2$ samples in total. Without the correction, the bias
+requires $\lambda$ of order $Q/\sigma$ and a total of order $NQ^2/\sigma^3$.
+
+\paragraph{Many queries.} By \eqref{eq:mixture}, $Q$ queries are all perfect with
+probability at least $c^Q$, so acceptance probabilities change by at most $1-c^Q$.
+
+\subsection{A matching lower bound}
+
+We call a protocol \emph{address-local} if it has the following form. The device holds
+the input register and an ancilla of any finite dimension. For a sample $(z,f(z))$ it applies to
+the ancilla a channel that may depend on $z$, $f(z)$ and time, in the branch of the
+superposition where the register contains $z$, and does nothing in the other branches.
+Between samples it may apply unitaries on the ancilla controlled by the register. At the end the ancilla is
+discarded. The number of samples is Poisson distributed with mean $\lambda N$. Both
+sketches are of this form.
+
+\begin{theorem}\label{thm:lower}
+If an address-local protocol is within diamond distance $\eps$ of the phase oracle for
+every $f$, and $L=\max(\lambda,\frac32)$, then
+\begin{equation}
+  \Big(1-\frac1N\Big)\Big(1-\e^{-\pi^2/(4(L+1))}\Big)\le\frac\eps2 .
+\end{equation}
+If $\delta\le\frac35$, then $\lambda\ge\pi^2/(4\ell)-1$.
+\end{theorem}
+
+Comparing with \eqref{eq:rate}, for $\delta\le\frac35$ the symmetric sketch uses at most
+$1+\ell/4\le1.23$ samples per input more than the best address-local protocol.
+
+\begin{proof}
+\emph{The channel.} The Kraus operators of a channel that is the identity in the
+branches $x\ne z$ are multiples of $1$ there. After a unitary change of the Kraus
+operators, the first one equals $1$ there and the others vanish. Let $T$ be the first
+one in branch $z$; it is a contraction. In the block $R$ of the joint state between inputs $x\ne y$, a
+sample of $x$ gives $T_xR$, a sample of $y$ gives $RT_y^\dagger$, and all others
+change nothing. Summing over the Poisson distribution, a period with $\mathrm d\lambda$
+samples per input maps $R$ to
+$\e^{\mathrm d\lambda(T_x-1)}R\,\e^{\mathrm d\lambda(T_y-1)^\dagger}$. The protocol
+hence multiplies $\rho_{xy}$ by $\braket{\psi_y}{\psi_x}$, where
+$\psi_x=\psi_x^{f(x)}$ starts as the unit vector of the ancilla and follows
+$\mathrm d\psi=(T_x-1)\psi\,\mathrm d\lambda$ and the unitaries.
+
+\emph{Speed limit.} $\psi$ moves towards $T\psi$, which is not longer. If it turns at
+angular speed $s$ per unit of $\lambda$, then $s\le1$, and $\ln\lVert\psi\rVert$ decreases at
+least at the rate $1-\sqrt{1-s^2}\ge s^2/2$. Let $r$ be the vector that the
+unitaries alone would produce. By Cauchy--Schwarz, a vector at angle $\vartheta$ from
+$r$ has length at most $\e^{-\vartheta^2/(2\lambda)}$.
+
+\emph{Two labels.} Let $d_x=\frac12(\psi_x^0-\psi_x^1)$ and let $g$ be the angle
+between $d_x$ and $r$. As $\cos\varphi\le\e^{-\varphi^2/2}$ for $\varphi\in[0,\pi]$, the
+component of $\psi_x^0$ along $d_x$ is at most
+\[
+  \max_{\vartheta+\varphi\ge g}\e^{-\vartheta^2/(2\lambda)-\varphi^2/2}
+  =\e^{-g^2/(2(\lambda+1))} .
+\]
+Likewise the component of $-\psi_x^1$ is at most $\e^{-(\pi-g)^2/(2(\lambda+1))}$. Half
+the sum of the two components is $\lVert d_x\rVert$. With $g=\frac\pi2+u$ we get
+\[
+  \lVert d_x\rVert\le\e^{-\pi^2/(8(\lambda+1))}\,\e^{-u^2/(2(\lambda+1))}
+  \cosh\frac{\pi u}{2(\lambda+1)}\le\e^{-\pi^2/(8(\lambda+1))} ,
+\]
+since $\cosh v\le\e^{v^2/2}$ and $\pi^2/4\le\lambda+1$ if $\lambda\ge\frac32$. For
+smaller $\lambda$, the speed limit also holds with $\lambda$ replaced by $\frac32$.
+
+\emph{Average over $f$.} For $x\ne y$ the average of $s_xs_y\braket{\psi_y}{\psi_x}$
+over all $f$ is $\braket{d_y}{d_x}$, whose absolute value is at most
+$B=\e^{-\pi^2/(4(L+1))}$. Take the uniform superposition as input and test for the
+ideal output. On average over $f$ the test passes with probability at most
+$\frac1N+(1-\frac1N)B$, and with the oracle it always passes. Hence
+$\frac\eps2\ge(1-\frac1N)(1-B)$.
+\end{proof}
+
+\begin{proposition}\label{prop:manyqueries}
+Let an algorithm make $Q$ queries one after another, each to a fresh register, where
+$Q$ divides $N$ and the device may keep its ancilla between queries. Suppose each query
+uses an address-local protocol with a mean of at most $L_j$ samples per input, where
+$L_j\ge\frac32$. Then there is an input state for which the overlap with the ideal output,
+averaged over $f$, is at most
+\[
+  1-r\Big(1-\exp\Big(-\sum_j\frac{\pi^2}{4(L_j+1)}\Big)\Big),\qquad
+  r=\Big(1-\frac QN\Big)^Q .
+\]
+Trace-norm error $\eps<2r$ for every $f$ and input therefore needs at least
+$N\big(\pi^2Q^2/(4\ln\frac1{1-\eps/(2r)})-Q\big)$ samples in total.
+\end{proposition}
+\begin{proof}
+Give query $j$ the uniform superposition over the $j$th of $Q$ disjoint blocks of
+$N/Q$ inputs. Consider two lists of inputs $x_1,\dots,x_Q$ and $y_1,\dots,y_Q$ with
+$x_j\ne y_j$ for all $j$. These are a fraction $r$ of all pairs of lists, and their $2Q$ labels are
+independent. Averaging with signs turns query $j$ into the linear map
+$\frac12(W_j^0-W_j^1)$ on the ancilla, where $W_j^b$ is the evolution of the previous
+proof. It shortens every vector by the factor $\e^{-\pi^2/(8(L_j+1))}$ or more, and
+the factors multiply. All other pairs contribute at most $1$. The sample count
+follows from $\sum_j(L_j+1)\ge Q^2/\sum_j(L_j+1)^{-1}$.
+\end{proof}
+
+For fixed $Q$ and small $\eps$ this is about $\pi^2NQ^2/(2\eps)$, which the symmetric
+sketch reaches. Queries made at the same time can share samples, and the proposition
+does not apply to them.
+
+\paragraph{Scope.} Two conditions are easy to relax. If exactly $M$ samples are available,
+draw a Poisson number with mean $M-\sqrt{2M\ln(1/\eta)}$, which exceeds $M$ with
+probability at most $\eta$. If labels are flipped with known probability $\eta$, choose
+$\lambda(1-2\eta)\sin\alpha=\pi/2$. Then \eqref{eq:mixture} still holds, and the sample
+count grows by about $(1-2\eta)^{-2}$.
+
+\subsection{Real-valued and noisy data}
+
+Let the samples be pairs $(x,w)$ with uniform $x$ and $w\in[-1,1]$, where $w$ may be random
+for given $x$ and has mean $v(x)$. The target is the phase gate
+$V_\Phi=\sum_x\e^{\iu\Phi v(x)}\ketbra xx$ with a chosen $\Phi>0$. For a sample $(x,w)$ rotate
+the phase of $x$ by $+\beta$ with probability $(1+w)/2$ and by $-\beta$ otherwise.
+
+\begin{proposition}\label{prop:phases}
+Let $\lambda\sin\beta=\Phi$ and $c=\e^{-2\lambda(1-\cos\beta)}=\e^{-2\Phi\tan(\beta/2)}$.
+For every $v$ and every noise in $w$, the averaged channel is
+$\rho\mapsto c\,V_\Phi\rho V_\Phi^\dagger+(1-c)\mathcal D(\rho)$. Diamond error $\eps$ takes
+exactly $\lambda=\Phi^2/\ell+\ell/4$ samples per input if $\ell\le2\Phi$. If
+$\Phi\le\frac\pi2$ and $\ell<1$, every address-local protocol that reaches error $\eps$ for all
+$v\in\{-1,1\}^N$ needs $\lambda\ge\Phi^2/\ell-1$.
+\end{proposition}
+\begin{proof}
+The mean phase factor of one sample is $\cos\beta+\iu v\sin\beta$. Over a Poisson number of
+samples this becomes $\exp(\lambda(\cos\beta-1)+\iu\lambda v\sin\beta)=\sqrt c\,\e^{\iu\Phi v}$.
+The form of the channel and its error follow as in \cref{prop:symmetric}. With
+$u=\tan(\beta/2)=\ell/(2\Phi)$, $\lambda=\Phi(1+u^2)/(2u)=\Phi^2/\ell+\ell/4$.
+For the lower bound, repeat the proof of \cref{thm:lower} with
+$d_x=\frac12(\e^{-\iu\Phi}\psi_x^{+}+\e^{\iu\Phi}\psi_x^{-})$. The two terms obey the speed
+limit from $\e^{-\iu\Phi}r$ and $\e^{\iu\Phi}r$. These are at angle $2\Phi$, so the angles $g,g'$
+from $d_x$ to them satisfy $g+g'\ge2\Phi$. As before,
+$\lVert d_x\rVert\le\e^{-\Phi^2/(2(L+1))}$ for all $L\ge\lambda$ with $L+1\ge\Phi^2$, and the
+average over the signs gives $(1-\frac1N)(1-\e^{-\Phi^2/(L+1)})\le\frac\eps2$.
+\end{proof}
+
+The phase gate of a conditional mean is thus built directly from noisy samples, and the
+noise does not affect their number. For such data the leading term $2\Phi^2N/\eps$ agrees with
+Theorem~D.12 of~\cite{zhao2026exponential}; the factor of four above comes from centring the
+labels $0$ and $1$.
+
+\subsection{Devices with a small memory}
+\label{sec:memory}
+
+An address-local device does not remember samples for later. With $N$ bits of memory one can
+store $f$ from about $N\ln(1/\eps)$ samples, far fewer than $\pi^2N/(2\eps)$. We now show that a
+small memory does not help if $N$ is large. Let the device have $S$ qubits in total, where the input register and
+classical bits count. It may apply any channel to all of them for each sample and in between.
+The number of samples is again Poisson with mean $\lambda N$.
+
+\begin{theorem}\label{thm:memory}
+Suppose that such a device is within diamond distance $\eps$ of the phase oracle for every~$f$. Let $n$ be an
+integer with $p=1-\e^{-\lambda/n}\le\frac18$, and put $L=\max(\frac{np}{1-4p},\frac32)$ and
+$b=\sqrt{2\ln(2)\,S/N}$. Then
+\begin{equation}
+  1-\frac\eps2\le\e^{-\pi^2/(4(L+1))}+2\kappa,\qquad
+  \kappa=\frac{nb\,(1+\sqrt p+np)}{\sqrt{1-p}}+\frac2N .
+  \label{eq:memory}
+\end{equation}
+\end{theorem}
+
+\begin{corollary}\label{cor:memory}
+Fix $\eps\le\frac65$ and let $S/N\to0$. Then
+$\lambda\ge\pi^2/\big(4\ln\frac1{1-\eps/2}\big)-1-o(1)$.
+\end{corollary}
+\begin{proof}
+For bounded $\lambda$ let $n\to\infty$ so slowly that $nb\to0$. Then $p\to0$, $np\to\lambda$ and $\kappa\to0$.
+\end{proof}
+
+By \eqref{eq:rate} the symmetric sketch is therefore optimal among all devices with $o(N)$ qubits, up to about one sample per
+input. For fixed $\eps$, the memory needed to beat it is of order $N$.
+
+\begin{proof}[Proof of \cref{thm:memory}]
+Cut the data into $n$ batches with a mean of $\lambda/n$ samples per input. A batch contains a given
+input with probability $p$, independently for all inputs and batches. Feed in half of a maximally
+entangled state with a reference register $R$, and let $\rho_j$ be the state of $R$ and the device after $j$ batches.
+We use the Bures distance $B=\sqrt{2-2F}$ with $F(\rho,\sigma)=\tnorm{\sqrt\rho\sqrt\sigma}$. It is
+a metric and does not grow under channels~\cite{watrous2018theory}.
+
+\emph{Batches look alike.} Fix $f$ and a batch $j$. Let $A_x$ say whether it contains $x$, and let
+$\rho^{x,0},\rho^{x,1}$ be the state after the batch given $A_x$. The state of $R$ does not depend on $A=(A_x)_x$, so the
+mutual information of $A$ with $R$ and the device is at most $2S\ln2$. As the $A_x$ are independent, it is at least the
+sum of their separate informations. Relative entropy is at least $-2\ln F\ge B^2$, so
+\begin{equation}
+  \sum_x\Big[(1-p)B(\rho^{x,0},\rho_{j+1})^2+p\,B(\rho^{x,1},\rho_{j+1})^2\Big]\le2S\ln2=b^2N .
+  \label{eq:information}
+\end{equation}
+Call the two distances $B^0_j$ and $B^1_j$. Their averages over $x$ are at most $b/\sqrt{1-p}$ and $b/\sqrt p$.
+
+\emph{The run that never sees $x$.} Let $\sigma_j$ be the state after $j$ batches given that none contained $x$. It
+does not depend on $f(x)$, and $B(\sigma_j,\rho_j)\le E_j=\sum_{i<j}B^0_i$. Apply batch $j$ to $\sigma_j$, given that it contains $x$ and given that it does not.
+Comparing both results with $\rho_{j+1}$ shows that they are at distance at most $J_j=E_j+B^1_j+E_{j+1}$.
+
+\emph{Purification.} Describe a batch without $x$ by an isometry $V_j$ into the device and an environment,
+and a batch with $x$ and label $a$ by an isometry $W_j^a$. Let $\chi_j$ be the
+purification of $\sigma_j$ produced by the $V_j$. By Uhlmann's theorem some unitary $C_j^a$ on the environment brings
+$C_j^aW_j^a\chi_j$ within $J_j$ of $\chi_{j+1}=V_j\chi_j$. Insert it whenever a batch contains $x$. This changes nothing that the
+device does. For each pattern of batches with and without $x$, the final vector $\xi$ is now within the sum of the $J_j$
+over the batches with $x$ of the same vector $\chi_n$. The mean of this sum is $\eta=p\sum_jJ_j$.
+
+\emph{Speed limit.} Average $\xi$ over the patterns. In the branch where $R$ contains $x$, each batch maps the mean vector $\psi$
+to $(1-p)V_j\psi+p\,C_j^aW_j^a\psi$. The first term is an isometry that does not depend on the label. The second is
+not longer than $p\lVert\psi\rVert$. If such a step turns $\psi$ by the angle $s$ relative to $V_j\psi$, then $\ln\lVert\psi\rVert$ drops by at least
+$(1-4p)s^2/(2p)$, by elementary geometry. The proof of \cref{thm:lower} applies with $\lambda$ replaced by $np/(1-4p)$. Half the difference
+of the normalised mean vectors for the two labels has length at most $\beta=\e^{-\pi^2/(8(L+1))}$.
+
+\emph{One input.} The fidelity $F_f$ with the ideal output is the mean of $\lVert\phi\rVert^2$, where
+$\phi=N^{-1/2}\sum_zs_z\braket{z,z}{\xi}$ is a vector of the environment. Write $\lVert\phi\rVert^2=\sum_x\langle\phi,N^{-1/2}s_x\braket{x,x}{\xi}\rangle$ and use the
+description above for the term of $x$. Replace $\phi$ by its value $\phi'$ for $\chi_n$ without the summand $z=x$. This costs at most $(\eta+\frac1N)/N$.
+The rest is linear in $\xi$, and $\phi'$ is the same for both labels. Averaged over the label of $x$, the term is at most
+$(\lVert\phi'\rVert\beta+\eta+\frac1N)/N$, where $\eta$ is averaged too. Moreover $\lVert\phi'\rVert\le\sqrt{F_f}+E_n+\frac1N$.
+
+\emph{Sum.} Sum over $x$ and average over $f$. By \eqref{eq:information} the mean of $E_j$ is at most $jb/\sqrt{1-p}$, and that of $\eta$ is at most
+$n\sqrt p\,b+pn^2b/\sqrt{1-p}$. So the mean fidelity satisfies $\bar F\le\beta\sqrt{\bar F}+\kappa\le\frac12(\beta^2+\bar F)+\kappa$, that is, $\bar F\le\beta^2+2\kappa$.
+Diamond error $\eps$ for every $f$ implies $\bar F\ge1-\frac\eps2$.
+\end{proof}
+
+\Cref{tab:memory} shows that \eqref{eq:memory} is weak until $N$ exceeds $S$ by many orders of magnitude. For small $\eps$ the
+proof needs $S\ll\eps^6N$. On the other hand, a device that learns $f$ in blocks of $S$ inputs needs about $(N^2/S)\ln(1/\eps)$ samples,
+which beats the sketch once $S$ is above order $\eps N\ln(1/\eps)$. We do not know what happens in between.
+
+\begin{table}[t]
+  \centering
+  \caption{Samples per input that every device with $S$ qubits needs for diamond error $\eps$, from \cref{thm:memory} with the best $n$.}
+  \label{tab:memory}
+  \small
+  \input{../results/tables/table_memory.tex}
+\end{table}
+
+\paragraph{Formal proofs.} We verified the following in Lean~4 with
+Mathlib~\cite{moura2021lean,mathlib2020}: \eqref{eq:mixture} and the upper bound on its
+diamond error, the sample counts \eqref{eq:rate}, the identity~\eqref{eq:cancel}, the
+bound $1-c^Q$, \cref{thm:lower}, and the product bound used in
+\cref{prop:manyqueries}. For \cref{prop:phases} we verified the channel, the upper bound on its error and the bound on
+$\lVert d_x\rVert$. For \cref{thm:memory} we verified the last three steps of the proof and the addition of
+distances in the step before; \eqref{eq:information}, its consequences and Uhlmann's theorem are assumptions there. The normal form of the Kraus operators is part of the
+definition of a protocol there. The rest of \cref{prop:manyqueries}
+and the sample counts for error cancellation are proved only on paper.
+
+\section{Sparse functions}
+\label{sec:sparse}
+
+Suppose now that $K\ll N$. By \cref{cor:tight} the sketch gains nothing from this.
+
+\paragraph{Storing the ones.} Keep every $x$ that arrives with $f(x)=1$ and treat all
+other inputs as zeros. A given one is missed with probability
+$(1-\frac1N)^M\le\e^{-M/N}$, so $M=N\ln(K/\delta)$ samples find all ones with
+probability at least $1-\delta$. The oracle is then exact for any number of uses. The
+memory is $K\log_2N$ bits.
+
+\begin{proposition}\label{prop:lower}
+Let $N\ge2$. Suppose a procedure turns $M$ uniform samples of $f$ into a channel whose
+average is within diamond distance $\eps$ of the phase oracle, for every $f$ with at
+most one $1$. Then $(1-\frac1N)^M\le\eps$, so $M\ge(N-1)\ln(1/\eps)$.
+\end{proposition}
+\begin{proof}
+Compare $f=0$ with the indicator of a single point $x_0$. With probability
+$r=(1-\frac1N)^M$ the point is not drawn, and the data is the same in both cases. The
+averaged channels are $r\mathcal A+(1-r)\mathcal B$ and $r\mathcal A+(1-r)\mathcal B'$,
+at distance at most $2(1-r)$. The two phase oracles are at distance $2$, as the state
+$(\ket{x_0}+\ket{x_1})/\sqrt2$ shows. Hence $2\le2(1-r)+2\eps$.
+\end{proof}
+
+So no method can replace $N$ by $K$ on uniform data, and storing the ones is optimal up
+to the factor $\ln(K/\delta)/\ln(1/\eps)$. If the data comes from a known set $S$ that
+contains all ones, $N$ is replaced by $|S|$. Selecting such samples from a uniform
+stream keeps a fraction $|S|/N$ of them, which cancels the gain. \Cref{fig:sparse}
+compares the strategies.
+
+\paragraph{Blocks.} One can split the domain into blocks of sizes $s_\ell$ and sketch
+each with its own $M_\ell$ samples. The bounds satisfy
+$\max_\ell s_\ell/M_\ell\ge\sum_\ell s_\ell/\sum_\ell M_\ell$, so no allocation
+improves on a single sketch.
+
+\paragraph{Relation to the lower bound of Zhao et al.} Theorem~D.14
+of~\cite{zhao2026exponential} requires order $p_{\max}t^2Q^2/\eps$ samples for $Q$
+oracle uses, while storing a function needs a number of samples that does not depend
+on $Q$. There is no contradiction. Their theorem covers sources whose probabilities
+$p(x)$ are unknown and enter the target oracle, so these must be estimated. Here they
+are known. What sketching saves in our setting is memory: about $\log_2N$ qubits
+instead of $N$ bits for a general $f$. For $K$ polylogarithmic in $N$, the list of
+ones is as small, and storing it is the better choice.
+
+\paragraph{Structure.} Few samples suffice if $f$ has a short description that can be
+found by regression. For example, if $(-1)^f$ is a sum of few Walsh functions, orthogonal
+matching pursuit~\cite{tropp2007signal} recovers it. For random functions of three
+parities on 8 bits this took about 48 samples in our tests, while a lookup table
+needed about 2,000. For functions with a random set of ones the method failed, as it
+must.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{sparse_strategies.pdf}
+  \caption{Left: largest error over the inputs, averaged over 1,000 simulated data
+  streams. ``Half pilot, half sketch'' stores the ones found in the first half of the
+  data and sketches the remaining inputs with the second half. Right: samples needed for
+  total error $0.1$ over $Q$ oracle uses.}
+  \label{fig:sparse}
+\end{figure}
+
+\section{Readout}
+\label{sec:shadow}
+
+To use a trained model $\ket w$ offline one needs signed overlaps with test vectors.
+The interferometric classical shadow (Lemma~F.16 of~\cite{zhao2026exponential})
+applies a random Clifford circuit to $(\ket0\ket0+\ket1\ket w)/\sqrt2$, measures, and
+stores the stabiliser state $\ket r=\ket0\ket{r_0}+\ket1\ket{r_1}$ that corresponds to
+the outcome. It is a classical shadow~\cite{huang2020predicting} with a suitable
+observable. With $D$ the dimension including the extra qubit,
+\[
+  \hat o=(D+1)\,2\real\big(\conj{\braket0{r_0}}\,\braket x{r_1}\big)
+\]
+has mean $\real\braket xw$.
+
+\begin{proposition}
+For unit vectors $x$ and $w$, the variance of $\hat o$ is
+\[
+  \frac{D+1}{D+2}\Big(3+|\braket xw|^2\Big)-\big(\real\braket xw\big)^2\le4 .
+\]
+\end{proposition}
+\begin{proof}
+Let $O=\ketbra{0}{1}\otimes\ketbra{0}{x}+\ketbra10\otimes\ketbra x0$, so that
+$\hat o=(D+1)\bra rO\ket r$, and let $\rho$ be the projector on the prepared state.
+Clifford circuits form a 3-design~\cite{webb2016clifford,zhu2017multiqubit}. As $O$ is
+traceless, the third moment of the uniform measure gives
+\[
+  \mathbb E\,\hat o^2=\frac{D+1}{D+2}\Big(\operatorname{tr}O^2+2\operatorname{tr}\rho O^2\Big).
+\]
+Here $\operatorname{tr}O^2=2$, and $O^2$ is the projector on the span of $\ket0\ket0$ and
+$\ket1\ket x$, so $\operatorname{tr}\rho O^2=\frac12(1+|\braket xw|^2)$. The bound
+follows from $\frac{D+1}{D+2}(3+|\braket xw|^2)\le4$.
+\end{proof}
+
+The mean of $T$ stored outcomes has standard error at most $2/\sqrt T$ for every fixed
+$x$. The sparsity of $x$ matters only if the guarantee must hold for all sparse $x$ at
+the same time. In simulations with dimension 16 and up to 1,600 outcomes, errors were 0.83
+to 0.91 times $2/\sqrt T$ for test vectors with 1, 4 and 16 nonzero entries.
+
+\section{Noise}
+\label{sec:noise}
+
+Every sample costs a gate. Suppose each is followed by global depolarising noise of
+strength $p$ on $n=\log_2N$ qubits, a deliberately simple model. Depolarising noise
+commutes with unitary gates, so the total error is at most
+\begin{equation}
+  \frac{2\pi^2N}{M}+2\big(1-(1-p)^M\big)\big(1-N^{-2}\big).
+\end{equation}
+This is for the original sketch; the first term is four times smaller for the symmetric one.
+For small $p$ the best number of samples is close to $\pi\sqrt{N/p}$, with error bound
+$4\pi\sqrt{Np}$. More data then makes the result worse. Error $\eps$ is guaranteed only
+if $p$ is below about $\eps^2/(16\pi^2N)$, which is $6\times10^{-8}$ for $N=1024$ and
+$\eps=0.1$. The scaling $\eps^2/N$ was noted before~\cite{sepulveda2026optimality}; the
+bound above adds the constants. Useful sketches will need error correction.
+
+\section{Discussion}
+
+For Boolean functions and uniform samples, the sample bound of Zhao et al.\ describes
+their sketch almost exactly. Using both labels saves a factor of up to four, and among
+protocols that act only on the sampled input there is almost nothing left to gain. For
+large $N$ the same holds for every device with $o(N)$ qubits of memory.
+Further savings must come from elsewhere: a memory of order $N$, a better data source, a function with
+structure that can be learned, or a goal that needs less than the full oracle. The main
+open question is how much memory is needed when $\eps$ is small: \cref{thm:memory} excludes
+a gain for $S\ll\eps^6N$, and learning in blocks gives one for $S\gg\eps N\ln(1/\eps)$. Another is the exact error for
+non-uniform sources.
+
+\paragraph{Code and data.} The library, scripts and data are at
+\url{https://github.com/Tommaso-R-Marena/quantum_oracle_sketching}. Each figure and
+table is produced by one script. The Lean proofs are in the folder \texttt{lean}.
+
+\bibliographystyle{unsrt}
 \bibliography{references}
-
 \end{document}

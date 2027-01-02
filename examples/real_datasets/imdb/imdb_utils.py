@@ -1,3 +1,8 @@
+# Copyright 2026 Haimeng Zhao and co-authors (original work)
+# Copyright 2026 Tommaso R. Marena (modifications)
+# SPDX-License-Identifier: Apache-2.0
+# Derived from real_datasets/ in https://github.com/haimengzhao/quantum-oracle-sketching
+# and modified; see NOTICE.
 """IMDb dataset utilities (auto-download and load)."""
 
 from __future__ import annotations
@@ -6,8 +11,8 @@ import os
 import tarfile
 import urllib.request
 
+import numpy as np
 from tqdm import tqdm
-
 
 IMDB_URL = "https://ai.stanford.edu/~amaas/data/sentiment/aclImdb_v1.tar.gz"
 IMDB_ARCHIVE_NAME = "aclImdb_v1.tar.gz"
